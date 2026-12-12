@@ -42,6 +42,69 @@ def test_a_number_that_is_not_a_number_is_not_a_setting():
     assert config.read() == {}
 
 
+def test_a_file_that_is_not_valid_yaml_is_no_file():
+    """The file is written by hand as well: a typo in it must be said, not raised."""
+    path = model_home() / "settings.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("model_name: [unclosed\n", encoding="utf-8")
+
+    assert config.read() == {}
+    assert "not valid YAML" in config.problem()
+
+
+def test_a_file_that_is_valid_yaml_has_no_problem():
+    config.write({"model_name": "openai/gpt-4o"})
+
+    assert config.problem() == ""
+
+
+def test_a_reserved_parameter_of_an_entry_is_not_read():
+    """The parameters of the call belong to the caller: the file may not break it."""
+    path = model_home() / "settings.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        "models:\n  cheap:\n    api_base: https://api.deepseek.com\n    model_kwargs:\n      model: gpt-4o\n",
+        encoding="utf-8",
+    )
+
+    assert config.models() == {"cheap": {"api_base": "https://api.deepseek.com"}}
+
+
+def test_an_effort_that_is_not_an_effort_is_not_read():
+    path = model_home() / "settings.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("models:\n  cheap:\n    reasoning_effort: huge\n", encoding="utf-8")
+
+    assert config.models() == {}
+
+
+def test_the_retries_of_zero_are_the_retries_of_zero():
+    config.write({"max_retries": 0})
+
+    assert config.settings().max_retries == 0
+
+
+def test_the_cache_control_is_written_as_a_mode():
+    config.write({"set_cache_control": True})
+
+    assert _file()["set_cache_control"] == "default_end"
+
+
+def test_the_parameters_of_the_call_are_merged():
+    config.write({"model_kwargs": {"temperature": 0.5}})
+    config.write({"model_kwargs": {"top_p": 0.9}})
+
+    assert config.settings().model_kwargs == {"temperature": 0.5, "top_p": 0.9}
+
+
+def test_the_address_of_the_session_is_cut_at_the_v1():
+    path = model_home() / "settings.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("api_base: https://api.openai.com/v1/chat/completions\n", encoding="utf-8")
+
+    assert config.settings().api_base == "https://api.openai.com/v1"
+
+
 def test_the_provider_and_the_model_are_put_together():
     config.write({"provider": "openai", "model_name": "gpt-4o"})
 

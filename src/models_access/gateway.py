@@ -3,14 +3,18 @@
 from collections.abc import Iterator
 from typing import Any
 
-from models_access.litellm import litellm_module
 from models_access.protocols import ModelBackend
 from models_access.streaming import ModelEvent, cache_tokens, message_from_events, usage_tokens
 
 
 def is_context_overflow(error: Exception) -> bool:
-    """True when the provider refused the request because the context was too long."""
-    if isinstance(error, litellm_module().exceptions.ContextWindowExceededError):
+    """True when the provider refused the request because the context was too long.
+
+    The name of the error is asked, not the class of it: the class of it would
+    pay for the import of litellm, two seconds, to answer a question about a
+    string.
+    """
+    if type(error).__name__ == "ContextWindowExceededError":
         return True
     text = str(error).lower()
     return any(marker in text for marker in ("context window", "context_length_exceeded", "maximum context length"))

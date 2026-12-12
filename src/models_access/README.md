@@ -18,6 +18,18 @@ from models_access import LiteLLMBackend, effective_of, provider_of
 and the key of a model, `LiteLLMBackend` calls it. `litellm` is imported on
 demand: importing this package does not pay for it.
 
+## What it does
+
+| it | how |
+|---|---|
+| **names the vendor** | the name of a model says its provider (`openai/gpt-4o`), the address of a vendor says its vendor (`api.deepseek.com` is DeepSeek), the family of the name says the rest (`MiniMax-M2.7` → `minimax`), and a relay says the protocol |
+| **finds the key** | the shell of the user first, then `~/.model-access/.env` and `~/.coderagent/.env`, and last the relay of cc-switch |
+| **resolves the settings** | the registry of the models wins over the model of the session, the session wins over the file of the aliases, the environment fills the last gap; a secret is not inherited by another vendor |
+| **calls the model** | `LiteLLMBackend` calls it, with retries, with cache control, with the streaming of the answer |
+| **keeps the settings** | one file of its own, `~/.model-access/settings.yaml`, that every system that takes the package reads |
+| **says whether it works** | `model-access check` gives the versions, the keys, the files, and tries the model out |
+| **shows the settings in a browser** | `model-access web`: a table of the models, a form below it, and a try-out that is a real talk |
+
 ## What is in it
 
 | module | what it knows |
@@ -27,11 +39,16 @@ demand: importing this package does not pay for it.
 | `switcher` | the relay that cc-switch has selected |
 | `env` | the keys of the models, from the files of the user and from cc-switch |
 | `settings` | the name, the address, the key and the parameters of a model |
+| `config` | the file of the settings of the layer, and who writes it |
 | `backends` | the call to the model, its retries and its cache control |
+| `call` | the parameters of a call, and the ones the caller keeps |
 | `streaming` | the events of an answer that arrives in pieces |
 | `gateway` | the bookkeeping of the calls of one model |
+| `check` | the try-out of a model: does it answer, does it call the tools |
 | `diagnose` | the state of the layer, for the systems that took it alone |
-| `config` | the file of the settings of the layer, and who writes it |
+| `state` | the answer of the last try-out of every model |
+| `web` | the page that writes the settings |
+| `cli` | the command of the layer: `model-access` |
 
 ## Is it usable here?
 
@@ -55,6 +72,137 @@ A key is never shown: the report says whether there is one, where it comes
 from, and the last four characters of it. The exit code is not zero when the
 model cannot be called, so a script can ask.
 
+### `model-access check`
+
+The diagnosis of the layer, in one table:
+
+- the versions: the layer, python, litellm;
+- the vendors the layer knows, and the keys that the environment holds — the
+  name of the variable only, never its value;
+- the model of the session: its name, its provider, its address, whether it has
+  a key and where that key comes from;
+- the file of the aliases: whether it is there, whether it is valid YAML, and
+  the aliases that are in it;
+- the relay of cc-switch, when it has selected one;
+- the models of the registry, each with its own state.
+
+With `--test` the layer calls the model once — it says **你好** to it and tries
+a tool call — and reports the answer, the latency and the cost. `--json` prints
+the same report for a script.
+
+### `model-access model`
+
+The registry of the models, and the change of one of them:
+
+```bash
+model-access model                                   # the list
+model-access model cheap --model-name deepseek/deepseek-chat --api-base https://api.deepseek.com
+model-access model cheap --delete                    # take it away
+```
+
+The flags are `--model-name`, `--api-base`, `--api-key`, `--litellm-config`,
+`--reasoning-effort` and `--max-retries`. A field that is not given keeps the
+one that is set.
+
+## The page: `model-access web`
+
+The settings of the layer in a browser, on the machine of the user. The package
+carries no web framework: the page is served by the standard library, and it
+writes the settings file of the layer.
+
+```bash
+model-access web                       # http://127.0.0.1:8766
+model-access web --host 0.0.0.0        # listen somewhere else
+model-access web --port 9000           # another port
+```
+
+The command prints the address of the page and waits. `Ctrl+C` stops it.
+
+**Keep it on `127.0.0.1`.** The page writes a key to a file: a machine that is
+not yours must not reach it. The page itself refuses a request that comes from
+another site (`403`), and a request whose host is not this machine — a name
+that points here by a rebound DNS — is refused as well. None of that replaces
+a bound address that only your own machine may open.
+
+### What the page shows
+
+A table of the models the layer knows, and a form below it.
+
+The first row is **the model of the session**: the model that is used when the
+caller names none. The other rows are the models of the registry. Every row
+shows the name, the model it stands for, the address, the key and the **state**.
+
+The state is the answer of the last try-out of that model: green ✔ when it
+answered, red × when it did not, gray - when nobody tried it out. The states
+live in `~/.model-access/states.yaml`, so the page of tomorrow still knows how
+the model answered today.
+
+The key is never shown: the column says whether there is one and where it
+comes from (`settings` or the environment of the vendor).
+
+### How the page is configured
+
+Every model is configured by the form below the table. The fields:
+
+| field | what it means |
+|---|---|
+| **Name in the registry** | the name the routing uses. An empty name means the model of the session. A name that is not written down yet is a new model of the registry. |
+| **Provider** | the vendor of the model. The backend puts it in front of the name: `openai` + `gpt-4o` is `openai/gpt-4o`. |
+| **Model name** | the name of the model on its own, without the provider. A name that is in the file of the aliases keeps its own name, aliases do not carry a provider. |
+| **API base** | the address of the endpoint: `https://api.deepseek.com`, or a relay of your own. |
+| **API key** | the key of the model. The field is a password field and comes up empty: an empty field keeps the key that is set, and the page says where the key comes from. |
+| **Max retries** | how many times a call is tried. The default of the layer is 3. |
+| **Aliases** | the file of the aliases of litellm: a file that names models that are not the ones of the vendor. |
+
+The buttons:
+
+| button | what it does |
+|---|---|
+| **Save** | writes the model down, in `~/.model-access/settings.yaml`. Nothing else is touched: a setting that is not in the form keeps its value. |
+| **Test** | tries the model out, with the settings of the form. It writes no setting, but it does write the state of the model. |
+| **Add** | empties the form, so that a new model can be written in it. |
+| **Edit** | fills the form with that row, so that a model can be changed. |
+| **Delete** | takes a model of the registry away. The model of the session cannot be deleted. |
+
+A try-out is a real talk: the layer says **你好** to the model, and the answer
+comes in a window of its own, with the latency and the cost of the call. The
+word that was said is in the window too. A model that answers nothing is a red
+one.
+
+The rest of a model — the reasoning effort, the verbosity, the cache control,
+the parameters of the call — is written in the configuration file, not in the
+form:
+
+```yaml
+# ~/.model-access/settings.yaml
+model_name: anthropic/MiniMax-M2.7
+api_base: https://api.nengpa.com/anthropic
+api_key: sk-xxx
+reasoning_effort: high   # minimal | low | medium | high
+verbosity: medium        # low | medium | high
+max_retries: 3
+litellm_config: ~/aliases.yaml
+set_cache_control: default_end
+```
+
+A file that is not valid YAML is not a file: the layer reads it as empty and
+says what is wrong with it (`model-access check` says it, and the page says it
+at the top). A field that is not one of the settings is not read.
+
+### Where the page writes
+
+The settings of the layer live in a home of their own:
+
+```
+~/.model-access/settings.yaml        # or $MSWEA_MODEL_HOME/settings.yaml
+~/.model-access/states.yaml          # the answer of the last try-out of every model
+~/.model-access/.env                 # the keys of the models
+```
+
+`$MSWEA_CODER_HOME` names the home of the coding agent; when it is set, the
+layer keeps its files there as well, so that one switch moves everything of the
+user to one place. The page shows the file it writes at the top of the page.
+
 ## Where the keys come from
 
 The layer runs in a process of its own, so it looks for the keys itself:
@@ -68,18 +216,33 @@ and last cc-switch, the program that switches the relay of a client: what it
 has selected fills the gaps. The shell of the user comes first — a key that is
 already in the environment is never overwritten.
 
+The key of a model is the key of its provider in the environment
+(`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, … — `PROVIDERS` has the whole list),
+unless the caller gives one. The endpoint comes from `OPENAI_API_BASE` or
+`ANTHROPIC_BASE_URL` when nothing else says where to go.
+
 ## The settings of the layer
-
-The settings of a model live in a file of their own, in a home of their own:
-
-```
-~/.model-access/settings.yaml        # or $MSWEA_MODEL_HOME/settings.yaml
-~/.model-access/states.yaml          # the answer of the last try-out of every model
-```
 
 The layer owns that file: `models_access.config` reads it and writes it. The
 coding agent reads it as one more layer of its own configuration, so a model
 that is written down here is the model the agent calls.
+
+| setting | what it is |
+|---|---|
+| `model_name` | the model of the session, with its provider |
+| `api_base` | the address of the endpoint |
+| `api_key` | the key of the model |
+| `litellm_config` | the file of the aliases |
+| `max_retries` | how many times a call is tried (default 3) |
+| `reasoning_effort` | how much the model thinks: `minimal`, `low`, `medium`, `high` |
+| `verbosity` | how much the model says: `low`, `medium`, `high` |
+| `set_cache_control` | whether the cache control of Anthropic is set |
+| `model_kwargs` | the parameters of the call that are not reserved |
+| `models` | the registry of the models |
+
+A setting that is the default is not written: the default may change, and a
+user who never touched the setting must get the new one. A key that is not
+given keeps the one that is set, an empty key takes it away.
 
 ```python
 from models_access.config import read, settings, write
@@ -88,10 +251,6 @@ write({"model_name": "openai/gpt-4o", "api_base": "https://api.openai.com/v1"})
 read()  # the settings that are written down
 settings()  # the same, as the access layer takes them
 ```
-
-A setting that is the default is not written: the default may change, and a
-user who never touched the setting must get the new one. A key that is not
-given keeps the one that is set, an empty key takes it away.
 
 ## The registry of the models
 
@@ -135,42 +294,7 @@ The coding agent has a second home for the registry: `model.models` in
 `~/.coderagent/config.yaml`. Both count, and the one of the layer wins, like
 every other layer of the configuration of the agent.
 
-The page of the layer writes the file:
-
-```bash
-model-access web
-```
-
-It shows a table of the models the layer knows — the model of the session
-first — and a form below it. The form has a name: the name of the model in the
-registry. **Save** writes it down, **Test** tries the model out and writes
-nothing, **Delete** takes a model away. The answer of a test comes in a window
-of its own, so that the table does not grow under the reader. The table has an
-**Add** of its own: it empties the form, so that a new model can be written in
-it. Every row has an **Edit** that fills the form with that model. The field of
-the key comes up empty: the page says whether a key is set, never what it is.
-
-The table has a **State** column: the answer of the last try-out of that
-model. Green when it answered, red when it did not, gray when nobody tried it
-out. The states live in `states.yaml`, so that the page of tomorrow still
-knows how the model answered today.
-
-The try-out is a real talk: the layer says **你好** to the model and the window
-shows what the model answered, with the latency and the cost of the call. The
-word that was said is in the window too. A model that answers nothing is a red
-one: it did not answer.
-
-```python
-from models_access.state import set_state, state_of, states
-
-set_state("cheap", True)  # the model answered
-state_of("cheap")  # "ok"
-states()  # every model that was tried out
-```
-
-The page is the settings page of the coding agent: the same glass over a soft
-background, the same fields, the same words. The state of the layer and the
-check-up of the model are the business of `model-access check`.
+The page of the layer writes the file: `model-access web`.
 
 ## Name the vendor, find the key
 
@@ -179,14 +303,14 @@ from models_access import env_var, provider_of
 
 provider_of("gpt-4o")  # "openai"
 provider_of("MiniMax-M2.7")  # "minimax": the family of the name says it
-provider_of("gpt-4o", "https://relay.test/v1")  # "openai": the address says the protocol
+provider_of("gpt-4o", "https://relay.test/v1")  # "openai": a relay speaks the OpenAI protocol
+provider_of("deepseek-chat", "https://api.deepseek.com/v1")  # "deepseek": the address is its own
 env_var("openai")  # "OPENAI_API_KEY"
 ```
 
-The key of a model is the key of its provider in the environment
-(`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, … — `PROVIDERS` has the whole list),
-unless the caller gives one. The endpoint comes from `OPENAI_API_BASE` or
-`ANTHROPIC_BASE_URL` when nothing else says where to go.
+The address says the protocol, not the vendor: a relay speaks the OpenAI
+protocol for every vendor, and its key is the key of the relay. The address of
+a vendor is the vendor, and that one has a key of its own.
 
 ## Call a model
 
@@ -291,5 +415,13 @@ The diagnosis says the state of every model as well: whether it answered the
 last time it was tried out. The state is not a setting and does not live in the
 file of the settings: it is the answer of the last call, and it changes on its
 own.
+
+```python
+from models_access.state import set_state, state_of, states
+
+set_state("cheap", True)  # the model answered
+state_of("cheap")  # "ok"
+states()  # every model that was tried out
+```
 
 The license is the one of the coding agent: see the LICENSE.md next to it.

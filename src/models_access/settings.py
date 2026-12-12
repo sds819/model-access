@@ -11,7 +11,7 @@ from typing import Any, Protocol
 
 from models_access.litellm_config import deployments
 from models_access.litellm_config import resolve as resolve_alias
-from models_access.provider import PROVIDERS, env_base, env_key, env_var, join, normalize, provider_of, split
+from models_access.provider import PROVIDERS, env_base, env_key, env_var, is_relay, join, normalize, provider_of, split
 
 
 class ModelSettings(Protocol):
@@ -93,6 +93,8 @@ def effective_of(model: ModelSettings, overrides: dict) -> dict:
         """The field of its own wins over the old place of `model_kwargs`."""
     if model.api_base:
         kwargs["api_base"] = model.api_base
+    session_provider = provider_of(model.model_name, model.api_base)
+    """The vendor of the session: its key belongs to that vendor."""
     name = model.model_name
     aliases = model.litellm_config
     if isinstance(overrides.get("model_name"), str) and overrides["model_name"].strip():
@@ -112,6 +114,14 @@ def effective_of(model: ModelSettings, overrides: dict) -> dict:
     extra = overrides.get("model_kwargs")
     if isinstance(extra, dict):
         kwargs.update({key: value for key, value in extra.items() if key not in ("api_key", "api_base")})
+    if not str(overrides.get("api_key") or "").strip() and session_provider:
+        """A secret is not a setting that is inherited: the key of the session
+        belongs to the vendor of the session, and another vendor has a key of
+        its own. A relay is the exception: it has one key for every model."""
+        address = str(overrides.get("api_base") or "").strip() or str(kwargs.get("api_base") or "")
+        vendor = split(name)[0] or provider_of(name, address)
+        if vendor and vendor != session_provider and not is_relay(address):
+            kwargs.pop("api_key", None)
     effort = model.reasoning_effort
     given = overrides.get("reasoning_effort")
     if isinstance(given, str) and given.strip():
@@ -140,6 +150,7 @@ def effective_of(model: ModelSettings, overrides: dict) -> dict:
         "model_kwargs": merged,
         "reasoning_effort": effort,
         "max_retries": retries,
+        "set_cache_control": str(getattr(model, "set_cache_control", "") or ""),
     }
 
 
@@ -177,7 +188,7 @@ def model_view_of(model: ModelSettings) -> dict[str, Any]:
         "model_part": bare,
         "provider": provider,
         "providers": providers,
-        "api_base": str(model.api_base or kwargs.get("api_base") or ""),
+        "api_base": str(model.api_base or kwargs.get("api_base") or alias.get("api_base") or ""),
         "api_key_set": bool(key),
         "api_key_hint": hint(key),
         "key_source": key_source(own_key, provider),

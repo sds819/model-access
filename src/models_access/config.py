@@ -74,7 +74,9 @@ def _entry(given: Any) -> dict[str, Any]:
     """One model of the registry: the fields of a model, in the shape the layer wants.
 
     A field that is not one of them is not read. An empty string is a value: it
-    says that the model has no address or no key of its own.
+    says that the model has no address or no key of its own. A reserved
+    parameter is not a parameter: it is dropped, and the rest of the entry is
+    kept.
     """
     if not isinstance(given, dict):
         return {}
@@ -83,7 +85,11 @@ def _entry(given: Any) -> dict[str, Any]:
         item = given.get(field)
         if field == "model_kwargs":
             if isinstance(item, dict):
-                check_reserved(item)
+                try:
+                    check_reserved(item)
+                except ValueError:
+                    """The parameters of the call belong to the caller: they are not read."""
+                    continue
                 entry[field] = {key: value for key, value in item.items() if key not in ("api_key", "api_base")}
             continue
         if field == "max_retries":
@@ -94,6 +100,12 @@ def _entry(given: Any) -> dict[str, Any]:
             except (TypeError, ValueError):
                 pass
             continue
+        if field == "reasoning_effort":
+            if isinstance(item, str) and item.strip():
+                if item.strip() not in EFFORTS:
+                    raise ValueError(f"unknown reasoning_effort '{item.strip()}'. Use one of: {', '.join(EFFORTS)}.")
+                entry[field] = item.strip()
+            continue
         if not isinstance(item, str):
             continue
         entry[field] = api_base_of(item) if field == "api_base" else item.strip()
@@ -101,13 +113,20 @@ def _entry(given: Any) -> dict[str, Any]:
 
 
 def _registry(value: Any) -> dict[str, dict[str, Any]]:
-    """The registry of the models: every model by name, with the fields it knows."""
+    """The registry of the models: every model by name, with the fields it knows.
+
+    An entry that is not valid is not read: the rest of the file is.
+    """
     if not isinstance(value, dict):
         return {}
     registry = {}
     for name, item in value.items():
         key = str(name).strip()
-        entry = _entry(item)
+        try:
+            entry = _entry(item)
+        except ValueError:
+            """An entry that is broken does not stop the reading of the file."""
+            continue
         if key and entry:
             registry[key] = entry
     return registry
@@ -117,12 +136,18 @@ def read() -> dict[str, Any]:
     """The settings that are written down. A file that is not there is empty.
 
     Only the settings of the layer are read, and only the ones that make
-    sense: a number that is not a number is not a setting.
+    sense: a number that is not a number is not a setting. A file that cannot
+    be parsed is no file: the layer says what is wrong with it in `problem`.
     """
     path = settings_path()
     if not path.exists():
         return {}
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError:
+        return {}
+    except OSError:
+        return {}
     if not isinstance(data, dict):
         return {}
     values = {key: value for key, value in data.items() if key in FIELDS}
@@ -131,14 +156,44 @@ def read() -> dict[str, Any]:
             values["max_retries"] = int(values["max_retries"])
         except (TypeError, ValueError):
             values.pop("max_retries")
-    if "model_kwargs" in values and not isinstance(values["model_kwargs"], dict):
-        values.pop("model_kwargs")
+    if "api_base" in values and isinstance(values["api_base"], str):
+        values["api_base"] = api_base_of(values["api_base"])
+    if "model_kwargs" in values:
+        if not isinstance(values["model_kwargs"], dict):
+            values.pop("model_kwargs")
+        else:
+            try:
+                check_reserved(values["model_kwargs"])
+            except ValueError:
+                """The parameters of the call belong to the caller: the file may not break it."""
+                values.pop("model_kwargs")
+    if values.get("set_cache_control") is True:
+        """A file that was written before the mode was a mode of its own."""
+        values["set_cache_control"] = "default_end"
     registry = _registry(values.get("models"))
     if registry:
         values["models"] = registry
     else:
         values.pop("models", None)
     return values
+
+
+def problem() -> str:
+    """What is wrong with the file of the settings, if anything is.
+
+    The file is written by hand as well: the effort, the verbosity and the
+    parameters of the call live there. A typo in it must be said, not raised.
+    """
+    path = settings_path()
+    if not path.exists():
+        return ""
+    try:
+        yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as error:
+        return f"the file of the settings is not valid YAML: {error}"
+    except OSError as error:
+        return f"the file of the settings cannot be read: {error}"
+    return ""
 
 
 def models() -> dict[str, dict[str, Any]]:
@@ -232,14 +287,17 @@ def write(payload: dict) -> Path:
     cache = payload.get("set_cache_control")
     if cache is not None:
         if cache:
-            data["set_cache_control"] = cache
+            """The mode of the cache: the layer knows one, and it is written as it is."""
+            data["set_cache_control"] = "default_end" if cache is True else str(cache)
         else:
             data.pop("set_cache_control", None)
     kwargs = payload.get("model_kwargs")
     if isinstance(kwargs, dict):
         check_reserved(kwargs)
         """The parameters of the call belong to the caller: the file may not break it."""
-        data["model_kwargs"] = {key: value for key, value in kwargs.items() if key not in ("api_key", "api_base")}
+        merged = dict(data.get("model_kwargs") or {})
+        merged.update({key: value for key, value in kwargs.items() if key not in ("api_key", "api_base")})
+        data["model_kwargs"] = merged
     _write_models(data, payload.get("models"))
 
     path = settings_path()
@@ -261,6 +319,7 @@ def delete_model(name: str) -> Path:
 def settings() -> Settings:
     """The settings of the file, as the access layer takes them."""
     data = read()
+    retries = data.get("max_retries")
     return Settings(
         model_name=str(data.get("model_name") or ""),
         model_kwargs=dict(data.get("model_kwargs") or {}),
@@ -268,6 +327,7 @@ def settings() -> Settings:
         api_base=str(data.get("api_base") or ""),
         litellm_config=str(data.get("litellm_config") or ""),
         reasoning_effort=str(data.get("reasoning_effort") or ""),
-        max_retries=int(data.get("max_retries") or DEFAULTS["max_retries"]),
+        max_retries=int(retries) if retries is not None else DEFAULTS["max_retries"],
+        set_cache_control=str(data.get("set_cache_control") or ""),
         models=dict(data.get("models") or {}),
     )

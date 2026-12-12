@@ -24,8 +24,14 @@ def _code(report: dict) -> int:
         return 1
     if not (report.get("aliases") or {}).get("ok", True):
         return 1
+    if (report.get("settings") or {}).get("problem"):
+        """The file of the settings is broken: nothing may be called with it."""
+        return 1
     model = report.get("model") or {}
-    return 0 if not model.get("model_name") or model.get("api_key_set") else 1
+    if not model.get("model_name"):
+        """There is no model: there is nothing to call."""
+        return 1
+    return 0 if model.get("api_key_set") else 1
 
 
 def _of(current: Settings, name: str) -> Settings:
@@ -67,15 +73,29 @@ def _model_command(args: argparse.Namespace, current: Settings) -> int:
         print("models:")
         print(models_text(status(current)["models"]))
         return 0
-    if args.delete:
-        path = config.delete_model(args.name)
-        print(f"the model {args.name} is taken away: {path}")
-        return 0
-    given = _entry_of(args)
-    if not given:
-        print(models_text([_one(current, args.name)]))
-        return 0
-    path = config.write_model(args.name, given)
+    known = current.models or {}
+    if args.name not in known:
+        """A name that is not in the registry is not a model of the layer."""
+        if args.delete:
+            print(f"there is no model called {args.name}")
+            return 1
+        if not any(value is not None for value in _entry_of(args).values()):
+            print(f"there is no model called {args.name}")
+            return 1
+    try:
+        if args.delete:
+            path = config.delete_model(args.name)
+            print(f"the model {args.name} is taken away: {path}")
+            return 0
+        given = _entry_of(args)
+        if not given:
+            print(models_text([_one(current, args.name)]))
+            return 0
+        path = config.write_model(args.name, given)
+    except ValueError as error:
+        """A setting that is not one of the settings is said, not raised."""
+        print(f"the model {args.name} is not written down: {error}")
+        return 1
     print(f"the model {args.name} is written down: {path}")
     return 0
 

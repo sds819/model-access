@@ -72,3 +72,33 @@ def test_a_file_that_is_not_there_is_no_key():
     load_env()
 
     assert "ANTHROPIC_API_KEY" not in os.environ
+
+
+def test_the_export_of_a_shell_is_read(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    model_home().mkdir(parents=True, exist_ok=True)
+    (model_home() / ".env").write_text("export ANTHROPIC_API_KEY=sk-the-key\n", encoding="utf-8")
+
+    load_env()
+
+    assert os.environ["ANTHROPIC_API_KEY"] == "sk-the-key"
+
+
+def test_a_comment_at_the_end_of_a_value_is_a_comment(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    model_home().mkdir(parents=True, exist_ok=True)
+    (model_home() / ".env").write_text("ANTHROPIC_API_KEY=sk-the-key # the key\n", encoding="utf-8")
+
+    load_env()
+
+    assert os.environ["ANTHROPIC_API_KEY"] == "sk-the-key"
+
+
+def test_a_quoted_value_keeps_everything(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    model_home().mkdir(parents=True, exist_ok=True)
+    (model_home() / ".env").write_text('ANTHROPIC_API_KEY="sk-the-key # not a comment"\n', encoding="utf-8")
+
+    load_env()
+
+    assert os.environ["ANTHROPIC_API_KEY"] == "sk-the-key # not a comment"

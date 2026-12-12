@@ -17,6 +17,9 @@ from models_access.settings import hint, key_of, key_source, key_text, provider_
 GREETING = "你好"
 """The word the layer says to the model: a real talk, not a ping in the dark."""
 
+BUDGET = 512
+"""The tokens of a try-out: enough for a model that thinks to answer at all."""
+
 
 def check_litellm_config(path: str, name: str = "") -> dict[str, Any]:
     """The file of the aliases: does it exist, does it parse, what is in it."""
@@ -57,7 +60,7 @@ def check_tools(backend) -> dict[str, Any]:
         }
     ]
     try:
-        message = backend.query([{"role": "user", "content": "Call the ping tool."}], tools=tools, max_tokens=64)
+        message = backend.query([{"role": "user", "content": "Call the ping tool."}], tools=tools, max_tokens=BUDGET)
     except Exception as error:
         return {"ok": False, "error": f"{type(error).__name__}: {error}"}
     calls = message.get("tool_calls") or []
@@ -70,7 +73,7 @@ def check_tools(backend) -> dict[str, Any]:
 
 def greet(backend) -> dict[str, Any]:
     """Say hello to the model and take its answer: a real talk, not a ping."""
-    return backend.query([{"role": "user", "content": GREETING}], max_tokens=64)
+    return backend.query([{"role": "user", "content": GREETING}], max_tokens=BUDGET)
 
 
 def test_connection(effective: dict, backend=None) -> dict[str, Any]:
@@ -105,6 +108,7 @@ def test_connection(effective: dict, backend=None) -> dict[str, Any]:
             name,
             model_kwargs=kwargs,
             reasoning_effort=effective.get("reasoning_effort", ""),
+            set_cache_control=effective.get("set_cache_control", "") or None,
             max_retries=1,
         )
         message = greet(backend)

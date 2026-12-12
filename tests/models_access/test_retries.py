@@ -26,5 +26,16 @@ def test_the_environment_wins_over_the_configuration(monkeypatch):
     assert _attempts(3) == 1
 
 
+def test_a_number_that_is_not_a_number_is_no_number(monkeypatch):
+    """A flag that is broken does not stop the call."""
+    monkeypatch.setenv("MSWEA_MODEL_RETRY_STOP_AFTER_ATTEMPT", "many")
+    assert _attempts(3) == 3
+
+
+def test_a_call_is_tried_at_least_once(monkeypatch):
+    monkeypatch.setenv("MSWEA_MODEL_RETRY_STOP_AFTER_ATTEMPT", "0")
+    assert _attempts(3) == 1
+
+
 def test_a_backend_without_a_number_lets_the_retry_decide():
     assert LiteLLMBackend("openai/gpt-5").max_retries == 0

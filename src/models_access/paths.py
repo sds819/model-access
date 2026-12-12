@@ -23,8 +23,9 @@ def config_home() -> Path:
 def model_home() -> Path:
     """Root of the data of the model layer. Overridable via `MSWEA_MODEL_HOME`.
 
-    The home of the coding agent wins when it is named: a user who says where
-    the coder lives says it for the layer too.
+    The home of the layer wins when it is named: the layer is the thing that
+    is named. The home of the coding agent is the one after it: a user who says
+    where the coder lives says it for the layer too.
     """
     home = os.getenv("MSWEA_MODEL_HOME") or os.getenv("MSWEA_CODER_HOME")
     return Path(home) if home else Path.home() / ".model-access"

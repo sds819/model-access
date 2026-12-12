@@ -15,11 +15,15 @@ a soft background, the same fields, the same words.
 """
 
 import html
+import ipaddress
 import json
+import socket
+from functools import cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from string import Template
 from urllib.parse import parse_qs
 
+from models_access import config
 from models_access.check import report_text, test_connection
 from models_access.config import delete_model, settings, settings_path, write, write_model
 from models_access.diagnose import Settings, effective, status, view
@@ -27,6 +31,45 @@ from models_access.env import load_env
 from models_access.provider import PROVIDERS
 from models_access.settings import effective_for, join_name, key_text, split
 from models_access.state import set_state, states
+
+
+@cache
+def _local_names() -> frozenset[str]:
+    """The names of this machine that may reach the page."""
+    names = {"localhost"}
+    for getter in (socket.gethostname, socket.getfqdn):
+        try:
+            names.add(getter().lower())
+        except OSError:
+            """A machine without a name is reached by its address."""
+    return frozenset(names)
+
+
+def _host_of(value: str) -> str:
+    """The host of a `Host` header or of an origin, without the port."""
+    value = value.strip()
+    if value.startswith("["):
+        return value[1:].partition("]")[0].lower()
+    return value.partition(":")[0].lower()
+
+
+def _is_local(name: str) -> bool:
+    """Whether a host is one of this machine: an address of it, or its name.
+
+    A name that is not one of them may point here by a rebound DNS: the page
+    of another site, on a name that points at this machine, would then write
+    to the settings of the user.
+    """
+    if not name:
+        return False
+    if name in _local_names():
+        return True
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        return False
+    return True
+
 
 STYLE = """
 :root {
@@ -171,6 +214,7 @@ PAGE = Template(
     from. The state of a model is the answer of the last try-out: green when it
     answered, red when it did not, gray when nobody tried it out.
   </p>
+  <p class="note" id="config-problem">$problem</p>
 
   <table class="models">
     <thead>
@@ -285,7 +329,10 @@ document.getElementById("model-add").addEventListener("click", () => {
   field("model-entry", "");
   field("model-name", "");
   field("model-provider", "");
+  field("api-base", "");
   field("api-key", "");
+  field("aliases", "");
+  field("max-retries", "");
   document.getElementById("config-message").textContent = "a new model: give it a name and save it";
   document.getElementById("model-entry").focus();
   form.scrollIntoView({behavior: "smooth", block: "nearest"});
@@ -331,13 +378,19 @@ async function removeModel(row) {
 )
 
 
-def _providers(selected: str) -> str:
-    """The providers to choose from: the ones of the layer, and the one that is in use."""
-    names = sorted({*PROVIDERS, selected} - {""})
+def _providers(selected: str, current: Settings) -> str:
+    """The providers to choose from: the ones of the layer, and the ones that are in use.
+
+    A provider that is not one of ours is still the one of the user: the field
+    of the form must not lose it when a model is edited and saved.
+    """
+    names = {*PROVIDERS, selected}
+    for entry_name, entry in (current.models or {}).items():
+        names.add(split(str((entry or {}).get("model_name") or entry_name))[0])
     options = ['<option value="">(none)</option>']
     options += [
         f'<option value="{html.escape(name)}"{" selected" if name == selected else ""}>{html.escape(name)}</option>'
-        for name in names
+        for name in sorted(name for name in names if name)
     ]
     return "".join(options)
 
@@ -461,6 +514,8 @@ def _settings(form: dict[str, str]) -> Settings:
     """The settings of the form on top of the settings that are written down.
 
     An empty field is not a value: the setting that is written down stays.
+    The parameters of the model are carried along: the try-out must call the
+    model as the agent calls it.
     """
     saved = settings()
     name = form.get("model_name", "").strip()
@@ -469,11 +524,13 @@ def _settings(form: dict[str, str]) -> Settings:
     retries = _number(form.get("max_retries", ""))
     return Settings(
         model_name=join_name(provider, name, aliases) if name else saved.model_name,
+        model_kwargs=dict(saved.model_kwargs),
         api_base=form.get("api_base", "").strip() or saved.api_base,
         api_key=form.get("api_key", "").strip() or saved.api_key,
         litellm_config=aliases,
         reasoning_effort=saved.reasoning_effort,
         max_retries=saved.max_retries if retries is None else retries,
+        set_cache_control=saved.set_cache_control,
         models=saved.models,
     )
 
@@ -482,25 +539,30 @@ class Handler(BaseHTTPRequestHandler):
     """The page: the settings of the model, and the state of the layer."""
 
     def do_GET(self) -> None:
-        if self._route() == "/states":
-            self._send(200, json.dumps(states()).encode(), "application/json")
-            return
-        self._page({}, "")
+        try:
+            if self._route() == "/states":
+                self._send(200, json.dumps(states()).encode(), "application/json")
+                return
+            self._page({}, "")
+        except Exception as error:
+            """The page says what went wrong: a traceback is no help to a user."""
+            self._error({}, error)
 
     def do_POST(self) -> None:
         """Save the settings, or try them out. Trying writes nothing."""
-        form = self._form()
-        if not self._same_origin():
-            self._send(403, b"the page does not take requests from another site")
-            return
-        route = self._route()
-        if route == "/test":
-            self._try_out(form)
-            return
-        if route == "/test-row":
-            self._try_out_row(form)
-            return
+        form: dict[str, str] = {}
         try:
+            form = self._form()
+            if not self._same_origin():
+                self._send(403, b"the page does not take requests from another site")
+                return
+            route = self._route()
+            if route == "/test":
+                self._try_out(form)
+                return
+            if route == "/test-row":
+                self._try_out_row(form)
+                return
             self._post(form)
         except Exception as error:
             """The page says what went wrong: a traceback is no help to a user."""
@@ -580,20 +642,33 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, answer.encode(), "text/plain; charset=utf-8")
 
     def _form(self) -> dict[str, str]:
-        """The fields of the form, as they are sent."""
-        length = int(self.headers.get("Content-Length") or 0)
-        body = self.rfile.read(length).decode("utf-8") if length else ""
-        return {key: values[0] for key, values in parse_qs(body).items()}
+        """The fields of the form, as they are sent.
+
+        A length that is not a number is no length, and a body that is not
+        readable is no body: the answer of the page is better than a traceback.
+        """
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError):
+            length = 0
+        body = self.rfile.read(length).decode("utf-8", errors="replace") if length > 0 else ""
+        return {key: values[0] for key, values in parse_qs(body, keep_blank_values=True).items()}
 
     def _same_origin(self) -> bool:
         """Whether the request comes from this page.
 
         The page writes a key to a file: a page of another site must not be
-        able to send it there.
+        able to send it there. The host of the request is compared with the
+        addresses of this machine: a name that points here by a rebound DNS
+        is not the page of the user, whatever origin it says.
         """
         origin = self.headers.get("Origin")
         host = self.headers.get("Host") or ""
-        return not origin or origin in (f"http://{host}", f"https://{host}")
+        if not _is_local(_host_of(host)):
+            return False
+        if not origin:
+            return True
+        return origin in (f"http://{host}", f"https://{host}")
 
     def _page(self, form: dict[str, str], message: str) -> None:
         """The page: the form, filled in, with the key it uses."""
@@ -606,8 +681,9 @@ class Handler(BaseHTTPRequestHandler):
             style=STYLE,
             path=html.escape(str(settings_path())),
             message=html.escape(message),
+            problem=html.escape(config.problem()),
             rows=_rows(current),
-            providers=_providers(provider),
+            providers=_providers(provider, current),
             model=html.escape(name),
             api_base=html.escape(current.api_base),
             key=html.escape(key_text(report["model"])),
@@ -621,6 +697,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(code)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-Frame-Options", "DENY")
+            """The page writes the settings of the user: no other site frames it."""
+            self.send_header("Referrer-Policy", "no-referrer")
             self.end_headers()
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionAbortedError):

@@ -18,7 +18,12 @@ from models_access.switcher import apply as apply_switcher
 
 
 def _entries(path: Path) -> dict[str, str]:
-    """The name and the value of every line of a file of the environment."""
+    """The name and the value of every line of a file of the environment.
+
+    A line is `NAME=value`, with the `export` of a shell in front of it if
+    there is one. A comment at the end of a value is a comment: a value that
+    is quoted keeps everything, for a key may hold a `#`.
+    """
     if not path.is_file():
         return {}
     values: dict[str, str] = {}
@@ -27,7 +32,16 @@ def _entries(path: Path) -> dict[str, str]:
         if not line or line.startswith("#") or "=" not in line:
             continue
         name, _, value = line.partition("=")
-        values[name.strip()] = value.strip().strip('"').strip("'")
+        name = name.strip()
+        if name.startswith("export "):
+            name = name[len("export ") :].strip()
+        if not name.replace("_", "").isalnum():
+            """A name that is not a name of a variable is not a variable."""
+            continue
+        value = value.strip()
+        if value and value[0] not in "\"'":
+            value = value.split(" #", 1)[0].strip()
+        values[name] = value.strip('"').strip("'")
     return values
 
 

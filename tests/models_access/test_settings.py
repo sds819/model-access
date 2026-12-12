@@ -184,6 +184,37 @@ def test_a_model_that_is_not_in_the_registry_keeps_the_settings_of_the_session()
     assert effective["model_kwargs"]["api_key"] == "sk-session"
 
 
+def test_the_key_of_the_session_is_not_sent_to_another_vendor():
+    """A secret is not a setting that is inherited."""
+    effective = effective_for(
+        "cheap",
+        Model(model_name="openai/gpt-4o", api_base="https://relay.test/v1", api_key="sk-session"),
+        {"api_base": "https://api.deepseek.com"},
+    )
+
+    assert "api_key" not in effective["model_kwargs"]
+
+
+def test_the_key_of_the_session_is_not_sent_to_another_model():
+    effective = effective_for(
+        "cheap",
+        Model(model_name="openai/gpt-4o", api_key="sk-session"),
+        {"model_name": "deepseek/deepseek-chat"},
+    )
+
+    assert "api_key" not in effective["model_kwargs"]
+
+
+def test_the_key_of_the_session_stays_with_the_vendor_of_the_session():
+    effective = effective_for(
+        "cheap",
+        Model(model_name="openai/gpt-4o", api_base="https://relay.test/v1", api_key="sk-session"),
+        {"api_base": "https://relay.test/other"},
+    )
+
+    assert effective["model_kwargs"]["api_key"] == "sk-session"
+
+
 def test_an_entry_may_name_the_model_it_stands_for():
     effective = effective_for("cheap", Model(model_name="openai/MiniMax-M3"), {"model_name": "deepseek/deepseek-chat"})
 

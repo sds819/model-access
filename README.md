@@ -18,6 +18,29 @@ from models_access import LiteLLMBackend, effective_of, provider_of
 and the key of a model, `LiteLLMBackend` calls it. `litellm` is imported on
 demand: importing this package does not pay for it.
 
+## What it does
+
+- **names the vendor**: the name of a model says its provider (`openai/gpt-4o`),
+  the address of a vendor says its vendor (`api.deepseek.com` is DeepSeek), the
+  family of the name says the rest (`MiniMax-M2.7` → `minimax`), and a relay
+  says the protocol
+- **finds the key**: the shell of the user first, then `~/.model-access/.env`
+  and `~/.coderagent/.env`, and last the relay of cc-switch
+- **resolves the settings**: the registry of the models wins over the model of
+  the session, the session wins over the file of the aliases, the environment
+  fills the last gap; a secret is not inherited by another vendor
+- **calls the model**: `LiteLLMBackend` calls it, with retries, with cache
+  control, with the streaming of the answer
+- **keeps the settings**: one file of its own, `~/.model-access/settings.yaml`,
+  that every system that takes the package reads
+- **says whether it works**: `model-access check` gives the versions, the keys,
+  the files, and tries the model out
+- **shows the settings in a browser**: `model-access web` — a table of the
+  models, a form below it, and a try-out that is a real talk
+
+The full description of the layer lives in `src/models_access/README.md`, the
+one that goes to PyPI.
+
 ## The command
 
 ```bash
@@ -30,6 +53,38 @@ model-access web                   # the page that writes the settings
 ```
 
 `python -m models_access` is the same command.
+
+## The page: `model-access web`
+
+The settings of the layer in a browser, on the machine of the user. The package
+carries no web framework: the page is served by the standard library, and it
+writes the settings file of the layer.
+
+```bash
+model-access web                       # http://127.0.0.1:8766
+model-access web --host 0.0.0.0        # listen somewhere else
+model-access web --port 9000           # another port
+```
+
+The command prints the address of the page and waits. `Ctrl+C` stops it.
+
+**Keep it on `127.0.0.1`.** The page writes a key to a file: a machine that is
+not yours must not reach it. The page refuses a request that comes from
+another site (`403`), and a request whose host is not this machine is refused
+as well. None of that replaces a bound address that only your own machine may
+open.
+
+The page shows a table of the models the layer knows — the model of the
+session first, then the models of the registry — with a form below it. The
+fields of the form are the name in the registry, the provider, the model name,
+the API base, the API key, the number of retries and the file of the aliases.
+**Save** writes the model down, **Test** tries it out and writes nothing but
+the state, **Add** empties the form for a new model, **Edit** fills it with a
+row, **Delete** takes a model away. A key is never shown: the field is a
+password field and comes up empty, and the page says where the key comes from.
+
+The whole story of the page, and of every field of it, is in
+`src/models_access/README.md`.
 
 ## Where the keys come from
 
@@ -55,6 +110,11 @@ The package is built from its own directory:
 ```bash
 uv build src/models_access
 ```
+
+## The known issues
+
+The defects that the audit of the layer found, and the state of the repair of
+each of them: `KNOWN_ISSUES.md`.
 
 ## The work on it
 

@@ -37,6 +37,7 @@ class Settings:
     litellm_config: str = ""
     reasoning_effort: str = ""
     max_retries: int = 0
+    set_cache_control: str = ""
     models: dict = field(default_factory=dict)
     """The registry of the models: every model by name, with the fields it knows."""
 
@@ -127,7 +128,19 @@ def status(model: ModelSettings | None = None) -> dict[str, Any]:
         "models": models_view(settings, resolved),
         "aliases": check_litellm_config(str(settings.litellm_config or "")),
         "switcher": {"model": switched_model(), "entries": sorted(switched_entries())},
+        "settings": _settings_file(),
     }
+
+
+def _settings_file() -> dict[str, str]:
+    """The file of the settings, and what is wrong with it.
+
+    The import is here and not at the top: the file of the settings imports
+    this module, and the two must not chase each other.
+    """
+    from models_access.config import problem, settings_path
+
+    return {"path": str(settings_path()), "problem": problem()}
 
 
 def models_text(models: list[dict[str, Any]]) -> str:
@@ -152,11 +165,15 @@ def text(report: dict) -> str:
     model = report.get("model") or {}
     aliases = report.get("aliases") or {}
     switcher = report.get("switcher") or {}
+    settings_file = report.get("settings") or {}
     lines = [
         f"package: {package.get('name', '')} {package.get('version', '')}",
         f"python: {report.get('python', '')}",
         f"litellm: {litellm.get('version', '') or 'not installed'}",
     ]
+    if settings_file.get("problem"):
+        """The file of the settings is broken: the user has to know it."""
+        lines.append(f"settings: {settings_file['problem']}")
     if model.get("model_name"):
         lines += [
             f"model: {model['model_name']}",

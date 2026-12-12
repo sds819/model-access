@@ -8,6 +8,7 @@ the name of the user is never rewritten behind their back.
 """
 
 import os
+from urllib.parse import urlsplit
 
 PROVIDERS = {
     "openai": "OPENAI_API_KEY",
@@ -87,26 +88,63 @@ def join(provider: str, model: str) -> str:
     return f"{provider.strip().lower()}/{split(name)[1]}"
 
 
-def provider_of(name: str, api_base: str = "") -> str:
-    """The provider of a model: the name says it, the endpoint does, the family does."""
-    provider, model = split(name)
-    if provider:
-        return provider
-    if api_base:
-        """The address speaks for itself: Anthropic, or the OpenAI protocol every relay speaks."""
-        return "anthropic" if "anthropic" in api_base.lower() else "openai"
+def _family_of(model: str) -> str:
+    """The vendor that the family of the name says."""
     for prefix, provider in FAMILIES.items():
         if model.lower().startswith(prefix):
             return provider
     return ""
 
 
+def _vendor_of(api_base: str) -> str:
+    """The vendor whose own endpoint the address is.
+
+    The name of the vendor in the name of the host: `api.deepseek.com` is
+    DeepSeek, `api.nengpa.com` is a relay that says nothing. The dots are gone
+    before the search, so that `api.x.ai` is xAI.
+    """
+    host = urlsplit(api_base).netloc.lower().replace(".", "")
+    return next((provider for provider in PROVIDERS if provider in host), "")
+
+
+def is_relay(api_base: str) -> bool:
+    """Whether the address is a relay: it speaks the protocol for every vendor.
+
+    A relay has one key for every model it serves; the vendor of a model has a
+    key of its own.
+    """
+    return bool(api_base.strip()) and not _vendor_of(api_base)
+
+
+def provider_of(name: str, api_base: str = "") -> str:
+    """The provider of a model: the name says it, the endpoint does, the family does.
+
+    An address says the protocol, not the vendor: a relay speaks the OpenAI
+    protocol for every vendor, and the key of a relay is the key of the relay.
+    The address of a vendor says the vendor, and that one has a key of its own.
+    """
+    provider, model = split(name)
+    if provider:
+        return provider
+    if api_base:
+        vendor = _vendor_of(api_base)
+        if vendor:
+            """The endpoint of the vendor itself: the vendor of the model."""
+            return vendor
+        """A relay: the Anthropic protocol, or the OpenAI protocol every relay speaks."""
+        return "anthropic" if "anthropic" in api_base.lower() else "openai"
+    return _family_of(model)
+
+
 def normalize(name: str, api_base: str = "") -> str:
     """The name litellm is called with: the provider in front of the model.
 
-    A name that says nothing about its provider stays as it is.
+    A name that says nothing about its provider stays as it is, and so does a
+    name that says nothing at all: a provider in front of nothing is nothing.
     """
     provider, model = split(name)
+    if not model:
+        return name
     provider = provider or provider_of(name, api_base)
     return f"{provider}/{model}" if provider else name
 

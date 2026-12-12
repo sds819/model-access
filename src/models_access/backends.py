@@ -78,7 +78,7 @@ def priced_name(model_name: str, litellm_config: str = "") -> str:
     return resolve_alias(litellm_config, model_name)[0] if litellm_config else model_name
 
 
-def _cache_control_for(model_name: str, asked: str | None) -> str | None:
+def _cache_control_for(model_name: str, asked: str | bool | None) -> str | None:
     """The cache marks of a model.
 
     The models of Anthropic keep their prompts: the marks cost nothing there
@@ -86,7 +86,8 @@ def _cache_control_for(model_name: str, asked: str | None) -> str | None:
     providers get the marks when the user asks for them.
     """
     if asked:
-        return asked
+        """A boolean says that there are marks: the mode of the layer is the one."""
+        return "default_end" if asked is True else str(asked)
     return "default_end" if provider_of(model_name) == "anthropic" else None
 
 
@@ -112,7 +113,7 @@ class LiteLLMBackend:
         model_name: str,
         *,
         model_kwargs: dict[str, Any] | None = None,
-        set_cache_control: str | None = None,
+        set_cache_control: str | bool | None = None,
         litellm_config: str = "",
         reasoning_effort: str = "",
         max_retries: int = 0,

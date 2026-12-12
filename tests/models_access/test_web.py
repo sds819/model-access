@@ -1,5 +1,6 @@
 """The page of the layer: the settings of the model, and what they say."""
 
+import http.client
 import threading
 import urllib.error
 import urllib.request
@@ -7,7 +8,7 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from models_access import config
+from models_access import config, web
 from models_access.paths import model_home
 from models_access.state import set_state, states
 from models_access.web import Handler
@@ -152,6 +153,64 @@ def test_a_request_from_another_site_is_refused(page):
 
     assert status == 403
     assert config.read() == {}
+
+
+def test_a_name_that_points_here_is_refused(page):
+    """A name that points at this machine by a rebound DNS is not the page of the user."""
+    port = page.rsplit(":", 1)[1]
+    request = urllib.request.Request(page, data=b"model_name=gpt-4o", method="POST")
+    request.add_header("Host", f"evil.example.com:{port}")
+    request.add_header("Origin", f"http://evil.example.com:{port}")
+
+    with pytest.raises(urllib.error.HTTPError) as error:
+        urllib.request.urlopen(request, timeout=10)
+
+    assert error.value.code == 403
+    assert config.read() == {}
+
+
+def test_the_page_may_not_be_framed(page):
+    with urllib.request.urlopen(page, timeout=10) as answer:
+        headers = answer.headers
+
+    assert headers.get("X-Frame-Options") == "DENY"
+
+
+def test_a_broken_file_of_the_settings_does_not_stop_the_page(page):
+    """The file is written by hand as well: a typo in it must be said, not raised."""
+    path = model_home() / "settings.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("model_name: [unclosed\n", encoding="utf-8")
+
+    body = _get(page)
+
+    assert "not valid YAML" in body
+
+
+def test_a_body_that_cannot_be_read_does_not_stop_the_server(page):
+    port = int(page.rsplit(":", 1)[1])
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+
+    connection.request("POST", "/", body=b"model_name=gpt-4o", headers={"Content-Length": "abc"})
+    answer = connection.getresponse()
+
+    assert answer.status == 200
+
+
+def test_a_provider_that_is_not_one_of_ours_is_offered(page):
+    """A provider that is not one of ours is still the one of the user."""
+    config.write_model("local", {"model_name": "ollama/qwen3"})
+
+    body = _get(page)
+
+    assert '<option value="ollama"' in body
+
+
+def test_the_try_out_carries_the_parameters_of_the_model():
+    """The try-out must call the model as the agent calls it."""
+    config.write({"model_kwargs": {"temperature": 0.1}})
+
+    assert web._settings({}).model_kwargs == {"temperature": 0.1}
 
 
 def test_the_page_offers_the_name_of_a_model_of_the_registry(page):

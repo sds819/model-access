@@ -40,6 +40,18 @@ def test_the_endpoint_says_the_protocol():
     assert provider_of("MiniMax-M2.7", "https://api.nengpa.com/v1") == "openai"
 
 
+def test_the_endpoint_of_a_vendor_says_the_vendor():
+    """The address of a vendor is not a relay: the key of the vendor is the key."""
+    assert provider_of("deepseek-chat", "https://api.deepseek.com/v1") == "deepseek"
+    assert provider_of("some-model-nobody-knows", "https://api.deepseek.com/v1") == "deepseek"
+    assert provider_of("grok-4", "https://api.x.ai/v1") == "xai"
+
+
+def test_a_relay_speaks_the_protocol_of_every_vendor():
+    assert provider_of("deepseek-chat", "https://relay.test/v1") == "openai"
+    assert provider_of("claude-sonnet-4-5", "https://relay.test/v1") == "openai"
+
+
 def test_the_family_says_the_provider():
     assert provider_of("gpt-4o") == "openai"
     assert provider_of("claude-sonnet-4-5") == "anthropic"
@@ -57,6 +69,12 @@ def test_the_family_says_the_provider():
 def test_a_name_that_says_nothing_stays_as_it_is():
     assert provider_of("some-model-nobody-knows") == ""
     assert normalize("some-model-nobody-knows") == "some-model-nobody-knows"
+
+
+def test_a_name_that_says_nothing_gets_no_provider():
+    """A provider in front of nothing is nothing."""
+    assert normalize("") == ""
+    assert normalize("", "https://api.openai.com/v1") == ""
 
 
 def test_the_name_litellm_is_called_with_carries_the_provider():
@@ -101,6 +119,14 @@ def test_the_key_of_the_environment_is_the_one_of_the_provider(monkeypatch):
     assert env_key("minimax/minimax-m2") == "sk-env"
     assert env_key("MiniMax-M2.7") == "sk-env"
     assert env_key("openai/gpt-4o") == ""
+
+
+def test_the_key_of_the_vendor_of_the_endpoint_is_the_key(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-deepseek")
+
+    assert env_key("deepseek-chat", "https://api.deepseek.com/v1") == "sk-deepseek"
+    assert env_key("deepseek-chat", "https://relay.test/v1") == ""
 
 
 def test_the_families_are_the_ones_of_litellm():
