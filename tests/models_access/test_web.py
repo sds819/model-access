@@ -421,3 +421,17 @@ def test_the_key_that_is_written_is_kept_when_the_vendor_changes(page):
     _post(page, {"action": "save", "provider": "deepseek", "model_name": "deepseek-chat", "api_key": "sk-deepseek"})
 
     assert config.read()["api_key"] == "sk-deepseek"
+
+
+def test_a_machine_of_the_network_may_not_write_to_the_page(page):
+    """The page may listen on the network: only this machine writes to it."""
+    port = page.rsplit(":", 1)[1]
+    request = urllib.request.Request(page, data=b"model_name=gpt-4o", method="POST")
+    request.add_header("Host", f"192.168.1.10:{port}")
+    request.add_header("Origin", f"http://192.168.1.10:{port}")
+
+    with pytest.raises(urllib.error.HTTPError) as error:
+        urllib.request.urlopen(request, timeout=10)
+
+    assert error.value.code == 403
+    assert config.read() == {}

@@ -71,3 +71,24 @@ def test_the_report_says_the_tools_and_the_latency():
 def test_the_file_of_the_aliases_is_reported():
     assert check_litellm_config("")["ok"] is True
     assert check_litellm_config("/nope/there.yaml")["error"] == "the file does not exist"
+
+
+def test_the_try_out_calls_the_model_twice():
+    """The greeting says that the model answers, the tool says that it calls the tools."""
+
+    class Recording:
+        def __init__(self):
+            self.calls = 0
+
+        def query(self, messages, tools=None, **kwargs):
+            self.calls += 1
+            if tools:
+                return {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "ping"}}]}
+            return {"role": "assistant", "content": "你好！", "extra": {}}
+
+    backend = Recording()
+    report = try_out({"model_name": "x/y", "model_kwargs": {}}, backend=backend)
+
+    assert backend.calls == 2
+    assert report["ok"] is True
+    assert report["tools"]["ok"] is True

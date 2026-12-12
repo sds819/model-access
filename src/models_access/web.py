@@ -54,21 +54,22 @@ def _host_of(value: str) -> str:
 
 
 def _is_local(name: str) -> bool:
-    """Whether a host is one of this machine: an address of it, or its name.
+    """Whether a host is one of this machine: a loopback address, or a name of it.
 
-    A name that is not one of them may point here by a rebound DNS: the page
-    of another site, on a name that points at this machine, would then write
-    to the settings of the user.
+    An address of the network is not this machine: the page may listen on one,
+    and a machine of the network must not be able to write to the settings of
+    the user. A name that is not one of them may point here by a rebound DNS:
+    the page of another site, on a name that points at this machine, would then
+    write to the settings of the user.
     """
     if not name:
         return False
     if name in _local_names():
         return True
     try:
-        ipaddress.ip_address(name)
+        return ipaddress.ip_address(name).is_loopback
     except ValueError:
         return False
-    return True
 
 
 STYLE = """
@@ -710,17 +711,26 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(length).decode("utf-8", errors="replace") if length > 0 else ""
         return {key: values[0] for key, values in parse_qs(body, keep_blank_values=True).items()}
 
+    def _bound_host(self) -> str:
+        """The address the page listens on: a request that names it is ours."""
+        address = getattr(self.server, "server_address", None) or ()
+        host = str(address[0]).lower() if address else ""
+        return "" if host in ("", "0.0.0.0", "::") else host
+
     def _same_origin(self) -> bool:
         """Whether the request comes from this page.
 
         The page writes a key to a file: a page of another site must not be
         able to send it there. The host of the request is compared with the
         addresses of this machine: a name that points here by a rebound DNS
-        is not the page of the user, whatever origin it says.
+        is not the page of the user, whatever origin it says. An address of
+        the network is not this machine either: only the address the page
+        listens on is ours.
         """
         origin = self.headers.get("Origin")
         host = self.headers.get("Host") or ""
-        if not _is_local(_host_of(host)):
+        name = _host_of(host)
+        if not (_is_local(name) or name == self._bound_host()):
             return False
         if not origin:
             return True

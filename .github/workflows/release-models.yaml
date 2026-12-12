@@ -54,6 +54,18 @@ jobs:
       run: |
         uv pip install --python ${Python_ROOT_DIR} build twine
 
+    - name: The tests of the layer
+      # A release that does not pass the tests is a broken release: the
+      # package is built only when the layer still works.
+      run: |
+        uv sync --locked
+        uv run --locked pytest tests/models_access -q
+
+    - name: The lint of the layer
+      run: |
+        uv run --locked ruff check src tests
+        uv run --locked ruff format --check src tests
+
     - name: Build package
       # The pyproject of the model layer lives in the directory it packages.
       working-directory: src/models_access

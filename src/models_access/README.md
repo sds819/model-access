@@ -86,9 +86,9 @@ The diagnosis of the layer, in one table:
 - the relay of cc-switch, when it has selected one;
 - the models of the registry, each with its own state.
 
-With `--test` the layer calls the model once — it says **你好** to it and tries
-a tool call — and reports the answer, the latency and the cost. `--json` prints
-the same report for a script.
+With `--test` the layer calls the model twice — it says **你好** to it, and it
+asks it to call a tool — and reports the answer, the latency and the cost.
+`--json` prints the same report for a script.
 
 ### `model-access model`
 
@@ -121,8 +121,9 @@ The command prints the address of the page and waits. `Ctrl+C` stops it.
 **Keep it on `127.0.0.1`.** The page writes a key to a file: a machine that is
 not yours must not reach it. The page itself refuses a request that comes from
 another site (`403`), and a request whose host is not this machine — a name
-that points here by a rebound DNS — is refused as well. None of that replaces
-a bound address that only your own machine may open.
+that points here by a rebound DNS, or an address of the network — is refused as
+well. None of that replaces a bound address that only your own machine may
+open.
 
 ### What the page shows
 
@@ -150,7 +151,7 @@ Every model is configured by the form below the table. The fields:
 | **Provider** | the vendor of the model. The backend puts it in front of the name: `openai` + `gpt-4o` is `openai/gpt-4o`. |
 | **Model name** | the name of the model on its own, without the provider. A name that is in the file of the aliases keeps its own name, aliases do not carry a provider. |
 | **API base** | the address of the endpoint: `https://api.deepseek.com`, or a relay of your own. |
-| **API key** | the key of the model. The field is a password field and comes up empty: an empty field keeps the key that is set, and the page says where the key comes from. |
+| **API key** | the key of the model. The field is a password field and comes up empty: an empty field keeps the key that is set, and the page says where the key comes from. A key belongs to its vendor: when the model of the form is of another vendor, the key of the previous vendor is taken away. |
 | **Max retries** | how many times a call is tried. The default of the layer is 3. |
 | **Aliases** | the file of the aliases of litellm: a file that names models that are not the ones of the vendor. |
 
@@ -240,7 +241,7 @@ that is written down here is the model the agent calls.
 | `max_retries` | how many times a call is tried (default 3) |
 | `reasoning_effort` | how much the model thinks: `minimal`, `low`, `medium`, `high` |
 | `verbosity` | how much the model says: `low`, `medium`, `high` |
-| `set_cache_control` | whether the cache control of Anthropic is set |
+| `set_cache_control` | the mode of the cache control: `default_end` marks the messages that are worth keeping, `none` says that the prompt is never read from the cache |
 | `model_kwargs` | the parameters of the call that are not reserved |
 | `models` | the registry of the models |
 
@@ -428,4 +429,4 @@ state_of("cheap")  # "ok"
 states()  # every model that was tried out
 ```
 
-The license is the one of the coding agent: see the LICENSE.md next to it.
+The license is MIT: it is in `LICENSE.md` of the package.
