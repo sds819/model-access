@@ -29,7 +29,7 @@ from models_access.config import delete_model, settings, settings_path, write, w
 from models_access.diagnose import Settings, effective, status, view
 from models_access.env import load_env
 from models_access.provider import PROVIDERS, provider_of
-from models_access.settings import effective_for, join_name, key_text, split
+from models_access.settings import effective_for, join_name, key_text, safe_error, secret_of, split
 from models_access.state import set_state, states
 
 
@@ -624,11 +624,19 @@ class Handler(BaseHTTPRequestHandler):
     def _error(self, form: dict[str, str], error: Exception) -> None:
         """The page with the error on it, or the error alone when even that fails."""
         try:
-            self._page(form, f"error: {type(error).__name__}: {error}")
+            self._page(form, f"error: {safe_error(error, self._secret())}")
         except (BrokenPipeError, ConnectionAbortedError):
             """The browser is gone: there is nobody left to tell."""
         except Exception:
-            self._send(500, f"error: {type(error).__name__}: {error}".encode())
+            self._send(500, f"error: {safe_error(error)}".encode())
+
+    def _secret(self) -> str:
+        """The key of the session: the error of the page may not show it."""
+        try:
+            return secret_of(settings())
+        except Exception:
+            """A file of settings that cannot be read has no key to hide."""
+            return ""
 
     def _post(self, form: dict[str, str]) -> None:
         """The work of the page: write the settings down, or try them out."""
@@ -678,7 +686,7 @@ class Handler(BaseHTTPRequestHandler):
             answer = report_text(report)
         except Exception as error:
             set_state(key, False)
-            answer = f"error: {type(error).__name__}: {error}"
+            answer = f"error: {safe_error(error, secret_of(current))}"
         self._send(200, answer.encode(), "text/plain; charset=utf-8")
 
     def _try_out_row(self, form: dict[str, str]) -> None:
@@ -695,7 +703,7 @@ class Handler(BaseHTTPRequestHandler):
             answer = report_text(report)
         except Exception as error:
             set_state(key, False)
-            answer = f"error: {type(error).__name__}: {error}"
+            answer = f"error: {safe_error(error, secret_of(saved))}"
         self._send(200, answer.encode(), "text/plain; charset=utf-8")
 
     def _form(self) -> dict[str, str]:
@@ -775,10 +783,20 @@ class Handler(BaseHTTPRequestHandler):
         """The page is quiet: the settings are what the visitor came for."""
 
 
+def address_of(server) -> str:
+    """The address of the page: the one that is bound, not the one that was asked for.
+
+    A port of zero is a port that the system chooses: the address that is
+    printed is the one a browser may open.
+    """
+    host, port = server.server_address[:2]
+    return f"http://{host}:{port}"
+
+
 def serve(host: str = "127.0.0.1", port: int = 8766) -> None:
     """The page, until the user stops it."""
     server = ThreadingHTTPServer((host, port), Handler)
-    print(f"model-access: http://{host}:{port}", flush=True)
+    print(f"model-access: {address_of(server)}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -74,6 +74,17 @@ def test_a_file_that_is_not_there_is_no_key():
     assert "ANTHROPIC_API_KEY" not in os.environ
 
 
+def test_a_file_with_a_mark_of_the_order_of_the_bytes_keeps_its_first_key(monkeypatch):
+    """The mark that a text editor writes is not a part of the name of a variable."""
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    model_home().mkdir(parents=True, exist_ok=True)
+    (model_home() / ".env").write_bytes("\ufeffANTHROPIC_API_KEY=sk-the-key\n".encode("utf-8"))
+
+    load_env()
+
+    assert os.environ["ANTHROPIC_API_KEY"] == "sk-the-key"
+
+
 def test_the_export_of_a_shell_is_read(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     model_home().mkdir(parents=True, exist_ok=True)

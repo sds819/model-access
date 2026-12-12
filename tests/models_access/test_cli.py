@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from models_access import config
 from models_access.cli import main
 from models_access.state import set_state
@@ -118,3 +120,28 @@ def test_the_check_of_a_model_of_the_registry_uses_its_own_address(capsys):
     assert "model: deepseek/deepseek-chat" in printed
     assert "api base: https://api.deepseek.com" in printed
     """The model of another vendor does not go to the relay of the session."""
+
+
+@pytest.mark.parametrize(("port", "said"), [("0", "not between 1 and 65535"), ("99999", "not between 1 and 65535")])
+def test_a_port_that_is_not_a_port_is_refused(capsys, port, said):
+    """A port that no system may listen on is said, not left to the system."""
+    with pytest.raises(SystemExit) as exit:
+        main(["web", "--port", port])
+
+    assert exit.value.code == 2
+    assert said in capsys.readouterr().err
+
+
+def test_a_port_that_is_not_a_number_is_refused(capsys):
+    with pytest.raises(SystemExit):
+        main(["web", "--port", "the-port"])
+
+    assert "is not a port" in capsys.readouterr().err
+
+
+def test_the_help_of_the_test_flag_says_how_many_calls_it_makes(capsys):
+    """The try-out says hello and asks for a tool: that is two calls."""
+    with pytest.raises(SystemExit):
+        main(["check", "--help"])
+
+    assert "call the model twice" in capsys.readouterr().out

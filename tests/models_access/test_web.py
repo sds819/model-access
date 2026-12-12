@@ -435,3 +435,12 @@ def test_a_machine_of_the_network_may_not_write_to_the_page(page):
 
     assert error.value.code == 403
     assert config.read() == {}
+
+
+def test_the_address_of_the_page_is_the_one_that_is_bound():
+    """A port that the system chose is the port that is printed."""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    try:
+        assert web.address_of(server) == f"http://127.0.0.1:{server.server_address[1]}"
+    finally:
+        server.server_close()

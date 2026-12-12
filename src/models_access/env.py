@@ -28,7 +28,9 @@ def _entries(path: Path) -> dict[str, str]:
     if not path.is_file():
         return {}
     values: dict[str, str] = {}
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+        """A file that begins with a byte order mark is a file of the user:
+        the mark is not a part of the name of the first variable."""
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue

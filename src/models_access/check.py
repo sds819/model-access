@@ -12,7 +12,7 @@ import yaml
 
 from models_access.litellm_config import locate
 from models_access.provider import env_var
-from models_access.settings import hint, key_of, key_source, key_text, provider_of
+from models_access.settings import hint, key_of, key_source, key_text, provider_of, safe_error
 from models_access.yaml_file import yaml_error as _yaml_error
 
 GREETING = "你好"
@@ -55,7 +55,7 @@ def check_litellm_config(path: str, name: str = "") -> dict[str, Any]:
     return {"ok": True, "path": str(file), "aliases": aliases, "error": ""}
 
 
-def check_tools(backend) -> dict[str, Any]:
+def check_tools(backend, secret: str = "") -> dict[str, Any]:
     """The model has to call the tools, or the agent cannot work at all."""
     tools = [
         {
@@ -70,7 +70,8 @@ def check_tools(backend) -> dict[str, Any]:
     try:
         message = backend.query([{"role": "user", "content": "Call the ping tool."}], tools=tools, max_tokens=BUDGET)
     except Exception as error:
-        return {"ok": False, "error": f"{type(error).__name__}: {error}"}
+        """The error of a vendor may hold the key: it is not shown."""
+        return {"ok": False, "error": safe_error(error, secret)}
     calls = message.get("tool_calls") or []
     return {
         "ok": bool(calls),
@@ -121,7 +122,8 @@ def test_connection(effective: dict, backend=None) -> dict[str, Any]:
         )
         message = greet(backend)
     except Exception as error:
-        report["error"] = f"{type(error).__name__}: {error}"
+        """The error of a vendor may hold the key: it is not shown."""
+        report["error"] = safe_error(error, key)
         return report
     extra = message.get("extra") or {}
     content = str(message.get("content", "")).strip()
@@ -132,7 +134,7 @@ def test_connection(effective: dict, backend=None) -> dict[str, Any]:
             "content": content[:200],
             "cost": float(extra.get("cost") or 0.0),
             "latency_ms": int((time.time() - started) * 1000),
-            "tools": check_tools(backend),
+            "tools": check_tools(backend, key),
         }
     )
     return report

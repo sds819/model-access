@@ -92,3 +92,32 @@ def test_the_try_out_calls_the_model_twice():
     assert backend.calls == 2
     assert report["ok"] is True
     assert report["tools"]["ok"] is True
+
+
+def test_the_error_of_the_model_does_not_show_the_key():
+    """The vendor may write the key it refused into the error."""
+
+    class Refusing:
+        def query(self, messages, tools=None, **kwargs):
+            raise ValueError("Incorrect API key provided: sk-the-secret")
+
+    report = try_out({"model_name": "x/y", "model_kwargs": {"api_key": "sk-the-secret"}}, backend=Refusing())
+
+    assert "sk-the-secret" not in report["error"]
+    assert "********cret" in report["error"]
+    """What is left is the hint of the key: enough to recognize it."""
+
+
+def test_the_error_of_the_tools_does_not_show_the_key():
+    """The tools are called with the same key: their error says nothing of it."""
+
+    class Refusing:
+        def query(self, messages, tools=None, **kwargs):
+            if tools:
+                raise ValueError("the key sk-the-secret is not good")
+            return {"role": "assistant", "content": "你好！", "extra": {}}
+
+    report = try_out({"model_name": "x/y", "model_kwargs": {"api_key": "sk-the-secret"}}, backend=Refusing())
+
+    assert report["tools"]["ok"] is False
+    assert "sk-the-secret" not in report["tools"]["error"]

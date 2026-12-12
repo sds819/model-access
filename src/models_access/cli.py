@@ -108,6 +108,17 @@ def _one(current: Settings, name: str) -> dict:
     return found
 
 
+def _port(text: str) -> int:
+    """The port of the page: a port is a number between 1 and 65535."""
+    try:
+        number = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"'{text}' is not a port") from None
+    if not 1 <= number <= 65535:
+        raise argparse.ArgumentTypeError(f"the port {number} is not between 1 and 65535")
+    return number
+
+
 def main(argv: list[str] | None = None) -> int:
     """The command: the diagnosis of the layer, or the page that shows it."""
     parser = argparse.ArgumentParser(prog="model-access", description="The model layer of the coding agent")
@@ -116,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     check = commands.add_parser("check", help="say whether the layer works")
     check.add_argument("--model", default="", help="the model to look at")
     check.add_argument("--aliases", default="", help="the file of the aliases")
-    check.add_argument("--test", action="store_true", help="call the model once")
+    check.add_argument("--test", action="store_true", help="call the model twice")
     check.add_argument("--json", action="store_true", help="print the diagnosis as JSON")
     models = commands.add_parser("model", help="the models of the layer")
     models.add_argument("name", nargs="?", default="", help="the model to change")
@@ -129,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     models.add_argument("--delete", action="store_true", help="take the model away")
     page = commands.add_parser("web", help="the diagnosis in a browser")
     page.add_argument("--host", default="127.0.0.1", help="the address to listen on")
-    page.add_argument("--port", type=int, default=8766, help="the port to listen on")
+    page.add_argument("--port", type=_port, default=8766, help="the port to listen on")
     args = parser.parse_args(argv)
 
     load_env()

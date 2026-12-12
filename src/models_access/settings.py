@@ -38,6 +38,22 @@ def hint(secret: str) -> str:
     return f"********{secret[-4:]}" if len(secret) > 4 else "********"
 
 
+def mask_secret(text: str, secret: str) -> str:
+    """The text of a message without the secret in it: a key is never shown.
+
+    The error of a vendor may hold the key that was refused: the key is taken
+    out of the text, and what is left is the hint of it.
+    """
+    if not secret or not text:
+        return text
+    return text.replace(secret, hint(secret))
+
+
+def safe_error(error: Exception, secret: str = "") -> str:
+    """What an error says, without the secret in it."""
+    return mask_secret(f"{type(error).__name__}: {error}", secret)
+
+
 def api_base_of(endpoint: str) -> str:
     """The base of an endpoint: litellm adds the path of the chat completions itself.
 
@@ -79,6 +95,16 @@ def key_of(effective: dict) -> str:
     """The key of a run: the one of the settings or the one of the environment."""
     kwargs = effective["model_kwargs"]
     return str(kwargs.get("api_key") or env_api_key(effective["model_name"], str(kwargs.get("api_base") or "")))
+
+
+def secret_of(model: ModelSettings) -> str:
+    """The key that a call of this model would use: its own, or the one of the environment."""
+    kwargs = dict(model.model_kwargs)
+    if model.api_key:
+        kwargs["api_key"] = model.api_key
+    if model.api_base:
+        kwargs["api_base"] = model.api_base
+    return key_of({"model_name": model.model_name, "model_kwargs": kwargs})
 
 
 def effective_of(model: ModelSettings, overrides: dict) -> dict:

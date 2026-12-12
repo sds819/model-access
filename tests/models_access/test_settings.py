@@ -13,6 +13,8 @@ from models_access.settings import (
     hint,
     key_source,
     model_view_of,
+    safe_error,
+    secret_of,
     view_text,
 )
 from tests.models_access.models import Model
@@ -113,6 +115,28 @@ def test_a_hint_of_a_secret_shows_only_its_tail():
     assert hint("sk-secret-value") == "********alue"
     assert hint("abc") == "********"
     assert hint("") == ""
+
+
+def test_an_error_does_not_show_the_key():
+    """The error of a vendor may hold the key that was refused."""
+    text = safe_error(ValueError("Incorrect API key provided: sk-the-secret"), "sk-the-secret")
+
+    assert "sk-the-secret" not in text
+    assert "********cret" in text
+    """What is left is the hint of the key: enough to recognize it."""
+
+
+def test_an_error_without_a_key_is_left_alone():
+    assert safe_error(ValueError("the model is not there")) == "ValueError: the model is not there"
+
+
+def test_the_secret_of_a_model_is_the_key_that_a_call_would_use(monkeypatch):
+    assert secret_of(Model(model_name="openai/gpt-4o", api_key="sk-the-key")) == "sk-the-key"
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-the-environment")
+
+    assert secret_of(Model(model_name="openai/gpt-4o")) == "sk-the-environment"
+    """The key of the environment is a secret too: it is not shown either."""
 
 
 def test_the_source_of_a_key_is_the_settings_or_the_environment():
