@@ -292,3 +292,26 @@ def test_the_marks_are_where_the_context_says(monkeypatch):
     assert sent[0]["content"][0]["cache_control"] == {"type": "ephemeral"}
     assert "cache_breakpoint" not in sent[0]
     assert "cache_control" not in sent[1]
+
+
+def test_the_cost_of_a_cached_call_is_the_cost_of_the_cache():
+    """The tokens of the cache cost another price: the layer tells them apart."""
+    backend = LiteLLMBackend("claude-sonnet-4-5")
+
+    without = backend._stream_cost({"prompt_tokens": 1000, "completion_tokens": 50})
+    with_cache = backend._stream_cost(
+        {
+            "prompt_tokens": 1000,
+            "completion_tokens": 50,
+            "cache_read_input_tokens": 800,
+            "cache_creation_input_tokens": 100,
+        }
+    )
+
+    assert with_cache < without
+
+
+def test_the_user_may_turn_the_marks_of_anthropic_off():
+    """`none` says that there is no mark: the prompt is never read from the cache."""
+    assert LiteLLMBackend("claude-sonnet-4-5", set_cache_control="none").set_cache_control is None
+    assert LiteLLMBackend("claude-sonnet-4-5", set_cache_control=False).set_cache_control is None

@@ -78,7 +78,8 @@ def set_cache_control(
     that is made once is never read again, and writing it into the cache
     would only cost the extra price of the write.
     """
-    if mode is None:
+    if mode is None or mode == "none":
+        """There is no mark: the prompt is never read from the cache."""
         return messages
     if mode != "default_end":
         raise ValueError(f"Invalid mode: {mode}")

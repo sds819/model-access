@@ -379,3 +379,19 @@ def test_the_home_of_the_layer_may_be_named_with_a_tilde(monkeypatch):
     monkeypatch.setenv("MSWEA_MODEL_HOME", "~/models")
 
     assert model_home() == Path.home() / "models"
+
+
+def test_the_key_of_a_model_of_the_registry_is_not_lost():
+    """A key that hides in the parameters has a field of its own: it is not dropped."""
+    config.write_model("cheap", {"model_kwargs": {"api_key": "sk-cheap", "temperature": 0.2}})
+
+    assert config.models()["cheap"]["api_key"] == "sk-cheap"
+    assert config.models()["cheap"]["model_kwargs"] == {"temperature": 0.2}
+
+
+def test_the_key_of_a_model_of_the_registry_wins_over_the_one_in_the_parameters():
+    config.write_model("cheap", {"api_key": "sk-cheap"})
+
+    config.write_model("cheap", {"model_kwargs": {"api_key": "sk-other"}})
+
+    assert config.models()["cheap"]["api_key"] == "sk-cheap"

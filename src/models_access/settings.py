@@ -117,10 +117,12 @@ def effective_of(model: ModelSettings, overrides: dict) -> dict:
     if not str(overrides.get("api_key") or "").strip() and session_provider:
         """A secret is not a setting that is inherited: the key of the session
         belongs to the vendor of the session, and another vendor has a key of
-        its own. A relay is the exception: it has one key for every model."""
+        its own. A relay is the exception: it has one key for every model.
+        A model whose vendor is not known is another vendor too: the layer
+        does not know whose key that would be."""
         address = str(overrides.get("api_base") or "").strip() or str(kwargs.get("api_base") or "")
         vendor = split(name)[0] or provider_of(name, address)
-        if vendor and vendor != session_provider and not is_relay(address):
+        if not is_relay(address) and vendor != session_provider:
             kwargs.pop("api_key", None)
     effort = model.reasoning_effort
     given = overrides.get("reasoning_effort")

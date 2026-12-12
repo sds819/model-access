@@ -105,6 +105,12 @@ def _entry(given: Any, strict: bool = True) -> dict[str, Any]:
                         raise
                     continue
                 entry[field] = {key: value for key, value in item.items() if key not in ("api_key", "api_base")}
+                for key in ("api_key", "api_base"):
+                    """The key and the address of a model have fields of their own:
+                    a key that hides in the parameters is not lost."""
+                    value = item.get(key)
+                    if isinstance(value, str) and value.strip() and not entry.get(key):
+                        entry[key] = api_base_of(value.strip()) if key == "api_base" else value.strip()
             continue
         if field == "max_retries":
             if item is None or not str(item).strip():
@@ -312,7 +318,14 @@ def _write_models(data: dict[str, Any], given: Any) -> None:
             registry.pop(key, None)
             continue
         old = registry.get(key) if isinstance(registry.get(key), dict) else {}
-        entry = {**old, **_entry(value)}
+        given_entry = value if isinstance(value, dict) else {}
+        entry = {**old, **_entry(given_entry)}
+        if old.get("api_key") and "api_key" not in given_entry:
+            """The field of its own wins over the old place of `model_kwargs`."""
+            entry["api_key"] = old["api_key"]
+        if not entry.get("api_key"):
+            """An empty key is no key: the model has no key of its own."""
+            entry.pop("api_key", None)
         kwargs = {**(old.get("model_kwargs") or {}), **(entry.get("model_kwargs") or {})}
         if kwargs:
             entry["model_kwargs"] = kwargs

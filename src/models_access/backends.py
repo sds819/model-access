@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from functools import cache, cached_property
 from typing import Any
 
-from models_access.cache_control import CACHE_BREAKPOINT, set_cache_control
+from models_access.cache_control import CACHE_BREAKPOINT, MODES, set_cache_control
 from models_access.call import check_reserved
 from models_access.litellm import litellm_loaded, litellm_module
 from models_access.litellm_config import resolve as resolve_alias
@@ -13,7 +13,7 @@ from models_access.prices import known as price_known
 from models_access.provider import normalize, provider_of
 from models_access.reasoning import translate
 from models_access.retry import retry
-from models_access.streaming import ModelEvent, ToolCallAccumulator, message_from_events
+from models_access.streaming import ModelEvent, ToolCallAccumulator, cache_tokens, message_from_events
 
 logger = logging.getLogger("models_access.backend")
 
@@ -85,10 +85,19 @@ def _cache_control_for(model_name: str, asked: str | bool | None) -> str | None:
     and the prompt is read from the cache in the next request. The other
     providers get the marks when the user asks for them.
     """
-    if asked:
+    if asked is None or asked == "":
+        """Nothing is asked: the models of Anthropic keep their prompts."""
+        return "default_end" if provider_of(model_name) == "anthropic" else None
+    if asked is True:
         """A boolean says that there are marks: the mode of the layer is the one."""
-        return "default_end" if asked is True else str(asked)
-    return "default_end" if provider_of(model_name) == "anthropic" else None
+        return "default_end"
+    if asked is False:
+        """There are no marks: the prompt is never read from the cache."""
+        return None
+    mode = str(asked).strip()
+    if mode not in MODES:
+        raise ValueError(f"Invalid mode: {mode}")
+    return None if mode == "none" else mode
 
 
 class LiteLLMBackend:
@@ -248,9 +257,15 @@ class LiteLLMBackend:
     def _stream_cost(self, usage) -> float:
         prompt = int(self._field(usage, "prompt_tokens") or 0)
         completion = int(self._field(usage, "completion_tokens") or 0)
+        read, creation = cache_tokens(usage)
+        """The tokens of the cache are told apart: they cost another price."""
         try:
             prompt_cost, completion_cost = litellm_module().cost_calculator.cost_per_token(
-                model=self.model_name, prompt_tokens=prompt, completion_tokens=completion
+                model=self.model_name,
+                prompt_tokens=prompt,
+                completion_tokens=completion,
+                cache_read_input_tokens=read,
+                cache_creation_input_tokens=creation,
             )
             self.priced = True
             """The provider knows the price: the table of the prices did not have it."""

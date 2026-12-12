@@ -377,3 +377,47 @@ def test_an_empty_field_does_not_take_the_setting_away(page):
     assert status == 200
     assert config.settings().model_name == "openai/gpt-4o"
     assert config.settings().api_base == "https://api.openai.com/v1"
+
+
+def test_the_try_out_of_another_vendor_does_not_use_the_key_of_the_session():
+    """A secret belongs to its vendor: the key of the session is not the key of another one."""
+    config.write({"model_name": "openai/gpt-4o", "api_key": "sk-openai-secret"})
+
+    current = web._settings({"provider": "deepseek", "model_name": "deepseek-chat"})
+
+    assert current.api_key == ""
+
+
+def test_the_key_of_the_session_is_kept_when_the_model_stays_of_its_vendor():
+    config.write({"model_name": "openai/gpt-4o", "api_key": "sk-openai-secret"})
+
+    current = web._settings({"provider": "openai", "model_name": "gpt-4o-mini"})
+
+    assert current.api_key == "sk-openai-secret"
+
+
+def test_the_key_of_the_session_is_taken_away_when_the_model_changes_vendor(page):
+    """The key of the session was the key of its vendor: it does not follow the model."""
+    config.write({"model_name": "openai/gpt-4o", "api_key": "sk-openai-secret"})
+
+    status, _ = _post(page, {"action": "save", "provider": "deepseek", "model_name": "deepseek-chat"})
+
+    assert status == 200
+    assert "api_key" not in config.read()
+
+
+def test_the_key_of_a_model_of_the_registry_is_taken_away_when_the_vendor_changes(page):
+    config.write_model("cheap", {"model_name": "openai/gpt-4o", "api_key": "sk-openai-secret"})
+
+    _post(page, {"action": "save", "name": "cheap", "provider": "deepseek", "model_name": "deepseek-chat"})
+
+    assert "api_key" not in config.models()["cheap"]
+
+
+def test_the_key_that_is_written_is_kept_when_the_vendor_changes(page):
+    """A key that the user writes is the key of the new vendor."""
+    config.write({"model_name": "openai/gpt-4o", "api_key": "sk-openai-secret"})
+
+    _post(page, {"action": "save", "provider": "deepseek", "model_name": "deepseek-chat", "api_key": "sk-deepseek"})
+
+    assert config.read()["api_key"] == "sk-deepseek"

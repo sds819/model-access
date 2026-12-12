@@ -264,3 +264,14 @@ def test_an_empty_address_in_an_entry_takes_the_address_of_the_session_away():
     )
 
     assert "api_base" not in effective["model_kwargs"]
+
+
+def test_a_model_of_an_unknown_vendor_does_not_inherit_the_key_of_the_session():
+    """The layer does not know whose key that would be: it does not guess."""
+    effective = effective_for(
+        "cheap",
+        Model(model_name="openai/gpt-4o", api_key="sk-session"),
+        {"model_name": "my-own-model"},
+    )
+
+    assert "api_key" not in effective["model_kwargs"]

@@ -28,7 +28,7 @@ from models_access.check import report_text, test_connection
 from models_access.config import delete_model, settings, settings_path, write, write_model
 from models_access.diagnose import Settings, effective, status, view
 from models_access.env import load_env
-from models_access.provider import PROVIDERS
+from models_access.provider import PROVIDERS, provider_of
 from models_access.settings import effective_for, join_name, key_text, split
 from models_access.state import set_state, states
 
@@ -498,13 +498,38 @@ def _given(form: dict[str, str]) -> dict[str, str]:
     return {key: value for key, value in form.items() if str(value).strip()}
 
 
+def _model_of(form: dict[str, str], saved: Settings) -> str:
+    """The name of the model that the form says."""
+    name = form.get("model_name", "").strip()
+    if not name:
+        return saved.model_name
+    aliases = form.get("litellm_config", "").strip() or saved.litellm_config
+    return join_name(form.get("provider", "").strip(), name, aliases)
+
+
+def _another_vendor(given: str, base: str, saved: Settings) -> bool:
+    """Whether the model of the form belongs to another vendor than the saved one.
+
+    A secret belongs to its vendor: the key of the session does not follow the
+    model to another vendor, and the key of an entry does not either. A vendor
+    that is not known is not another vendor: the layer does not guess.
+    """
+    old = provider_of(saved.model_name, saved.api_base)
+    new = provider_of(given, base)
+    return bool(old) and bool(new) and old != new
+
+
 def _entry(form: dict[str, str], saved: Settings) -> dict:
     """The fields of a model of the registry, as the form says them.
 
     An empty field is not a value: the field that is written down stays.
+    A key belongs to its vendor: the key of a model of another vendor is not kept.
     """
     name = form.get("name", "").strip()
     entry = dict((saved.models or {}).get(name) or {})
+    old_name = str(entry.get("model_name") or name)
+    old_base = str(entry.get("api_base") or "")
+    old_key = str(entry.get("api_key") or "")
     model = form.get("model_name", "").strip()
     aliases = form.get("litellm_config", "").strip() or saved.litellm_config
     provider = form.get("provider", "").strip()
@@ -519,6 +544,13 @@ def _entry(form: dict[str, str], saved: Settings) -> dict:
     retries = _number(form.get("max_retries", ""))
     if retries is not None:
         entry["max_retries"] = retries
+    given = str(entry.get("model_name") or name)
+    if old_key and entry.get("api_key") == old_key:
+        old = provider_of(old_name, old_base)
+        new = provider_of(given, str(entry.get("api_base") or ""))
+        if old and new and old != new:
+            """The model is of another vendor now: the key of the old vendor is not its key."""
+            entry["api_key"] = ""
     return entry
 
 
@@ -527,18 +559,22 @@ def _settings(form: dict[str, str]) -> Settings:
 
     An empty field is not a value: the setting that is written down stays.
     The parameters of the model are carried along: the try-out must call the
-    model as the agent calls it.
+    model as the agent calls it. The key of the session does not follow the
+    model to another vendor: a secret belongs to its vendor.
     """
     saved = settings()
-    name = form.get("model_name", "").strip()
     aliases = form.get("litellm_config", "").strip() or saved.litellm_config
-    provider = form.get("provider", "").strip()
     retries = _number(form.get("max_retries", ""))
+    base = form.get("api_base", "").strip() or saved.api_base
+    given = _model_of(form, saved)
+    key = form.get("api_key", "").strip()
+    if not key:
+        key = "" if _another_vendor(given, base, saved) else saved.api_key
     return Settings(
-        model_name=join_name(provider, name, aliases) if name else saved.model_name,
+        model_name=given,
         model_kwargs=dict(saved.model_kwargs),
-        api_base=form.get("api_base", "").strip() or saved.api_base,
-        api_key=form.get("api_key", "").strip() or saved.api_key,
+        api_base=base,
+        api_key=key,
         litellm_config=aliases,
         reasoning_effort=saved.reasoning_effort,
         max_retries=saved.max_retries if retries is None else retries,
@@ -602,9 +638,6 @@ class Handler(BaseHTTPRequestHandler):
             path = delete_model(form.get("name", "").strip())
             self._page({}, f"taken away: {path}")
             return
-        if not form.get("api_key", "").strip():
-            """An empty field is not a value: the key that is set stays."""
-            form.pop("api_key", None)
         name = form.get("name", "").strip()
         if name:
             """A name in the registry: the model is one of the models of the layer."""
@@ -616,7 +649,13 @@ class Handler(BaseHTTPRequestHandler):
             path = write_model(name, entry)
             self._page({}, f"saved: {path}")
             return
-        path = write(_given(form))
+        saved = settings()
+        payload = _given(form)
+        base = form.get("api_base", "").strip() or saved.api_base
+        if "api_key" not in payload and _another_vendor(_model_of(form, saved), base, saved):
+            """A secret belongs to its vendor: the key of the previous vendor is taken away."""
+            payload["api_key"] = ""
+        path = write(payload)
         self._page({}, f"saved: {path}")
 
     def _try_out(self, form: dict[str, str]) -> None:
