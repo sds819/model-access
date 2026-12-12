@@ -102,3 +102,24 @@ def test_a_quoted_value_keeps_everything(monkeypatch):
     load_env()
 
     assert os.environ["ANTHROPIC_API_KEY"] == "sk-the-key # not a comment"
+
+
+def test_a_quoted_value_with_a_comment_after_it_keeps_the_value():
+    """The comment is after the quote: the value ends with the quote."""
+    model_home().mkdir(parents=True, exist_ok=True)
+    (model_home() / ".env").write_text("ANTHROPIC_API_KEY='sk-the-key' # the key\n", encoding="utf-8")
+
+    load_env()
+
+    assert os.environ["ANTHROPIC_API_KEY"] == "sk-the-key"
+
+
+def test_a_file_of_cc_switch_that_is_not_an_object_is_no_entry(tmp_path, monkeypatch):
+    """A file that is not what it should be stops nothing."""
+    settings = tmp_path / "settings.json"
+    settings.write_text("[]", encoding="utf-8")
+    monkeypatch.setattr(switcher, "CLAUDE_SETTINGS", settings)
+
+    load_env()
+
+    assert "ANTHROPIC_API_KEY" not in os.environ

@@ -372,3 +372,10 @@ def test_the_parameters_of_a_model_are_merged():
     config.write_model("cheap", {"model_kwargs": {"top_p": 0.9}})
 
     assert config.models()["cheap"]["model_kwargs"] == {"temperature": 0.1, "top_p": 0.9}
+
+
+def test_the_home_of_the_layer_may_be_named_with_a_tilde(monkeypatch):
+    """`~` is the home of the user: the layer is not a directory called `~`."""
+    monkeypatch.setenv("MSWEA_MODEL_HOME", "~/models")
+
+    assert model_home() == Path.home() / "models"

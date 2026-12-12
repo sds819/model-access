@@ -255,7 +255,9 @@ PAGE = Template(
     </label>
     <p class="note">
       The rest of the model — the reasoning, the verbosity, the cache control —
-      is written in the configuration file.
+      is written in the configuration file. An empty field is not a value: the
+      setting that is written down stays. A setting is taken away in the
+      configuration file.
     </p>
     <div class="row">
       <button type="submit" class="primary" name="action" value="save">Save</button>
@@ -486,6 +488,16 @@ def _rows(current: Settings) -> str:
     return "".join(rows)
 
 
+def _given(form: dict[str, str]) -> dict[str, str]:
+    """The fields of the form that say something.
+
+    An empty field is not a value: the setting that is written down stays.
+    The page never takes a setting away with an empty field — the file of the
+    settings is where a setting is taken away.
+    """
+    return {key: value for key, value in form.items() if str(value).strip()}
+
+
 def _entry(form: dict[str, str], saved: Settings) -> dict:
     """The fields of a model of the registry, as the form says them.
 
@@ -604,7 +616,7 @@ class Handler(BaseHTTPRequestHandler):
             path = write_model(name, entry)
             self._page({}, f"saved: {path}")
             return
-        path = write(form)
+        path = write(_given(form))
         self._page({}, f"saved: {path}")
 
     def _try_out(self, form: dict[str, str]) -> None:

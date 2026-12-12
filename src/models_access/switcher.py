@@ -27,9 +27,10 @@ MODEL_VAR = "MSWEA_MODEL_NAME"
 def _json(path: Path) -> dict:
     """A JSON file of another program: a file that is not there is no entry."""
     try:
-        return json.loads(path.expanduser().read_text(encoding="utf-8"))
+        data = json.loads(path.expanduser().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    return data if isinstance(data, dict) else {}
 
 
 def _toml(path: Path) -> dict:
@@ -43,9 +44,10 @@ def _toml(path: Path) -> dict:
             return {}
             """A python without a TOML parser reads nothing."""
     try:
-        return tomllib.loads(path.expanduser().read_text(encoding="utf-8"))
+        data = tomllib.loads(path.expanduser().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    return data if isinstance(data, dict) else {}
 
 
 def _claude_env() -> dict:
@@ -57,6 +59,8 @@ def _claude_env() -> dict:
 def _codex_provider(config: dict) -> dict:
     """The provider of Codex that cc-switch has selected."""
     providers = config.get("model_providers") or {}
+    if not isinstance(providers, dict):
+        return {}
     provider = providers.get(str(config.get("model_provider") or "")) or {}
     return provider if isinstance(provider, dict) else {}
 

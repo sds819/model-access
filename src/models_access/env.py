@@ -40,9 +40,14 @@ def _entries(path: Path) -> dict[str, str]:
             """A name that is not a name of a variable is not a variable."""
             continue
         value = value.strip()
-        if value and value[0] not in "\"'":
+        if value and value[0] in "\"'":
+            """A quoted value keeps everything up to the quote that ends it."""
+            quote = value[0]
+            end = value.find(quote, 1)
+            value = value[1:end] if end > 0 else value[1:].strip()
+        else:
             value = value.split(" #", 1)[0].strip()
-        values[name] = value.strip('"').strip("'")
+        values[name] = value
     return values
 
 

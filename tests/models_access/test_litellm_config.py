@@ -104,3 +104,22 @@ def test_a_relative_path_that_is_nowhere_says_where_it_was_looked_for(tmp_path, 
     monkeypatch.setenv("MSWEA_CODER_HOME", str(home))
     monkeypatch.setenv("MSWEA_MODEL_HOME", str(tmp_path / "model"))
     assert locate("nope.yaml") == tmp_path / "model" / "nope.yaml"
+
+
+def test_a_relative_path_that_leaves_the_home_is_not_read(tmp_path, monkeypatch):
+    """The file of another system is none of the layer's business."""
+    coder = tmp_path / "coder"
+    coder.mkdir()
+    monkeypatch.setenv("MSWEA_CODER_HOME", str(coder))
+    (coder / "secret.yaml").write_text(CONFIG, encoding="utf-8")
+    assert resolve("../coder/secret.yaml", "nengpa/minimax-m2.7") == ("nengpa/minimax-m2.7", {})
+
+
+def test_a_relative_path_that_leaves_the_working_directory_is_not_read(tmp_path, monkeypatch):
+    """A name that climbs out of the working directory does not name a file of the user."""
+    home = tmp_path / "model"
+    home.mkdir()
+    monkeypatch.setenv("MSWEA_MODEL_HOME", str(home))
+    (tmp_path / "secret.yaml").write_text(CONFIG, encoding="utf-8")
+    monkeypatch.chdir(home)
+    assert resolve("../secret.yaml", "nengpa/minimax-m2.7") == ("nengpa/minimax-m2.7", {})

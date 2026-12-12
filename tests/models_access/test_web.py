@@ -366,3 +366,14 @@ def test_the_page_says_that_a_model_without_a_field_is_not_saved(page):
     assert status == 200
     assert "nothing to save" in body
     assert "newone" not in config.models()
+
+
+def test_an_empty_field_does_not_take_the_setting_away(page):
+    """The page never takes a setting away: an empty field is not a value."""
+    config.write({"model_name": "openai/gpt-4o", "api_base": "https://api.openai.com/v1"})
+
+    status, _ = _post(page, {"name": "", "model_name": "", "api_base": "", "api_key": ""})
+
+    assert status == 200
+    assert config.settings().model_name == "openai/gpt-4o"
+    assert config.settings().api_base == "https://api.openai.com/v1"

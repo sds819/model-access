@@ -6,6 +6,7 @@ from models_access.provider import (
     env_base,
     env_key,
     env_var,
+    is_relay,
     join,
     normalize,
     provider_of,
@@ -163,3 +164,16 @@ def test_a_name_with_its_own_provider_is_not_guessed(monkeypatch):
     assert env_base("minimax/MiniMax-M2.7") == ""
     assert env_base("openai/MiniMax-M3") == "https://relay.test/v1"
     assert env_base("anthropic/claude-sonnet-4-5") == ""
+
+
+def test_the_endpoint_of_a_vendor_with_an_underscore_says_the_vendor():
+    """The name of a vendor may have an underscore in it: the host does not."""
+    assert provider_of("llama-3.3-70b", "https://api.together.xyz/v1") == "together_ai"
+    assert provider_of("llama-v3", "https://api.fireworks.ai/inference/v1") == "fireworks_ai"
+    assert provider_of("llama-3.1", "https://integrate.api.nvidia.com/v1") == "nvidia_nim"
+
+
+def test_the_key_of_a_vendor_with_an_underscore_is_its_own():
+    """The address of a vendor is not a relay: the key of the vendor is the key."""
+    assert is_relay("https://api.together.xyz/v1") is False
+    assert env_var(provider_of("llama-3.3-70b", "https://api.together.xyz/v1")) == "TOGETHERAI_API_KEY"

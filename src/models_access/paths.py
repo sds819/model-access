@@ -22,7 +22,7 @@ def config_home() -> Path:
     none of its business.
     """
     home = os.getenv("MSWEA_CODER_HOME")
-    return Path(home) if home else Path.home() / ".coderagent"
+    return Path(home).expanduser() if home else Path.home() / ".coderagent"
 
 
 def model_home() -> Path:
@@ -31,6 +31,9 @@ def model_home() -> Path:
     The home of the layer is the home of the layer: the home of the coding
     agent is never the home of the layer, not even when it is named. The layer
     writes nothing in the home of another system, and reads nothing there.
+
+    The name of the home is a path of the user: `~` is the home of the user,
+    and a path that is not there is not the home of the layer either.
     """
     home = os.getenv("MSWEA_MODEL_HOME")
-    return Path(home) if home else Path.home() / ".model-access"
+    return Path(home).expanduser() if home else Path.home() / ".model-access"

@@ -8,6 +8,7 @@ the name of the user is never rewritten behind their back.
 """
 
 import os
+import re
 from urllib.parse import urlsplit
 
 PROVIDERS = {
@@ -102,9 +103,26 @@ def _vendor_of(api_base: str) -> str:
     The name of the vendor in the name of the host: `api.deepseek.com` is
     DeepSeek, `api.nengpa.com` is a relay that says nothing. The dots are gone
     before the search, so that `api.x.ai` is xAI.
+
+    The name of a vendor may have an underscore in it (`together_ai`), and a
+    host does not: the parts of the host are compared with the name as well,
+    so that `api.together.xyz` is Together and not a relay.
     """
-    host = urlsplit(api_base).netloc.lower().replace(".", "")
-    return next((provider for provider in PROVIDERS if provider in host), "")
+    host = urlsplit(api_base).netloc.lower()
+    flat = host.replace(".", "")
+    for provider in PROVIDERS:
+        if provider in flat:
+            return provider
+    labels = [part for part in re.split(r"[.\-]", host) if part]
+    for provider in PROVIDERS:
+        name = provider.replace("_", "")
+        for label in labels:
+            if len(label) < 4:
+                continue
+            """A part that is too short is a part of many names: it says nothing."""
+            if name.startswith(label) or label.startswith(name):
+                return provider
+    return ""
 
 
 def is_relay(api_base: str) -> bool:

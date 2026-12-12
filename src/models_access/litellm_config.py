@@ -12,6 +12,30 @@ from models_access.paths import model_home
 logger = logging.getLogger("models_access.litellm_config")
 
 
+def _inside(base: Path, file: Path) -> bool:
+    """Whether a file is inside a directory.
+
+    A relative path may not leave the place it is looked for in: the file of
+    another system is none of the layer's business.
+    """
+    try:
+        base = base.resolve()
+        file = file.resolve()
+    except OSError:
+        return False
+    return base == file or base in file.parents
+
+
+def _safe(file: Path) -> Path:
+    """A relative path without the parts that climb out of it.
+
+    `..` is not a name of a file of the layer: the file of another system is
+    none of the layer's business.
+    """
+    parts = [part for part in file.parts if part != ".."]
+    return Path(*parts) if parts else Path(file.name)
+
+
 def locate(path: str | Path) -> Path:
     """The file of the aliases.
 
@@ -19,15 +43,23 @@ def locate(path: str | Path) -> Path:
     working directory after it: the setting lives in a file that does not move,
     the working directory does. The layer looks nowhere else: the file of
     another system is none of its business.
+
+    A relative path that leaves the place it is looked for in is refused: a
+    name that climbs out of the home of the layer does not name a file of the
+    layer.
     """
     file = Path(path).expanduser()
     if file.is_absolute():
         return file
-    for candidate in (model_home() / file, Path.cwd() / file):
-        if candidate.exists():
+    safe = _safe(file)
+    if safe != file:
+        logger.warning("The path '%s' leaves the place it is looked for in: it is not read.", path)
+    for base in (model_home(), Path.cwd()):
+        candidate = base / safe
+        if _inside(base, candidate) and candidate.exists():
             return candidate
     """The file that is not there: the home of the layer is the place to look for it."""
-    return model_home() / file
+    return model_home() / safe
 
 
 def deployments(path: str | Path) -> dict[str, dict[str, Any]]:
