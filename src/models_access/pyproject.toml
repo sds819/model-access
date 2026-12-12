@@ -30,10 +30,10 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/sds819/coder-agent"
-Repository = "https://github.com/sds819/coder-agent"
+Homepage = "https://github.com/sds819/model-access"
+Repository = "https://github.com/sds819/model-access"
 Documentation = "https://sds819.github.io/coder-agent/latest/"
-"Bug Tracker" = "https://github.com/sds819/coder-agent/issues"
+"Bug Tracker" = "https://github.com/sds819/model-access/issues"
 
 [project.scripts]
 model-access = "models_access.cli:main"

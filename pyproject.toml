@@ -1,0 +1,110 @@
+[project]
+name = "model-access-workspace"
+version = "0.5.0"
+description = "The workspace of the model layer: the package, its tests and its tools"
+requires-python = ">=3.10"
+dependencies = [
+    "model-access",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+]
+
+[tool.uv.sources]
+# The layer lives in this repository: the workspace installs it from the tree
+# next to it, not from PyPI.
+model-access = { path = "src/models_access", editable = true }
+
+[tool.ruff]
+exclude = [
+    ".git",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".venv",
+    "__pypackages__",
+    "build",
+    "dist",
+    "node_modules",
+    "venv",
+]
+
+line-length = 120
+indent-width = 4
+
+target-version = "py310"
+
+[tool.ruff.lint]
+select = [
+    "E",        # pycodestyle
+    "PLE",      # pylint
+    "F821",     # undefined name
+    "F822",     # undefined name in __all__
+    "F401",     # unused-import
+    "F841",     # unused var
+    "F541",     # f-string without args
+    "F901",     # raise NotImplemented
+    "I001",     # isort
+    "I002",     # required import
+    "UP",       # pyupgrade
+    "C401",     # unnecessary-generator-set
+    "C402",     # unnecessary-generator-dict
+    "C403",     # unnecessary-list-comprehension-set
+    "C404",     # unnecessary-list-comprehension-dict
+    "C405",     # unnecessary-literal-set
+    "F632",     # is-literal
+    "W605",     # invalid-escape-sequence
+    "B006",     # mutable default
+    "B007",     # unused loop var
+    "B009",     # getattr with constant
+    "EM",       # flake8-errmsg
+    "RET",      # flake8-return
+    "RUF019",   # unneeded key in dict check
+    "PT",       # pytest
+    "SIM201",   # negate-equal-op
+    "PTH100", "PTH110", "PTH111", "PTH112", "PTH113", "PTH114",
+    "PTH117", "PTH118", "PTH119", "PTH120", "PTH121", "PTH122",
+    "PTH202", "PTH203", "PTH204", "PTH205",
+]
+ignore = [
+    "RET505",   # can't autofix
+    "RET506",   # can't autofix
+    "RET507",   # can't autofix
+    "E501",     # line too long
+    "E402",     # import not on top of file
+    "E722",     # bare except
+    "E741",     # ambiguous variable name
+    "PT011",    # pytest.raises(ValueError) is too broad
+    "PT018",    # the assertion is a composite
+    "EM101",    # exception must not use a string literal
+    "EM102",    # exception must not use an f-string literal
+    "EM103",    # exception must not use a .format(...) string directly
+]
+
+fixable = ["ALL"]
+unfixable = []
+
+dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
+
+[tool.ruff.lint.per-file-ignores]
+"src/models_access/check.py" = ["PT028"]
+# The try-out of the model is not a test, though its name says so. It takes
+# the backend as an argument, so that the test of the layer can hand it a
+# model that answers nothing.
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+norecursedirs = ["evals", "*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}"]
+markers = [
+    "slow: marks tests as slow (deselect with '-k \"not slow\"')",
+]
