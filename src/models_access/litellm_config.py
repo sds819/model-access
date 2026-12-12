@@ -17,13 +17,14 @@ def locate(path: str | Path) -> Path:
 
     A relative path is looked for in the homes of the user first and in the
     working directory after it: the setting lives in a file that does not move,
-    the working directory does. The home of the coding agent comes first, so
-    that a file that is already there keeps being found.
+    the working directory does. The home of the layer comes first — the file
+    belongs to the layer — and the home of the coding agent after it, for the
+    files the user has put there already.
     """
     file = Path(path).expanduser()
     if file.is_absolute():
         return file
-    for candidate in (config_home() / file, model_home() / file, Path.cwd() / file):
+    for candidate in (model_home() / file, config_home() / file, Path.cwd() / file):
         if candidate.exists():
             return candidate
     """The file that is not there: the home of the layer is the place to look for it."""

@@ -7,6 +7,9 @@ import pytest
 def _coder_home(tmp_path, monkeypatch):
     """The user level data goes to a temporary directory, not to the one of the user."""
     monkeypatch.setenv("MSWEA_CODER_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("MSWEA_MODEL_HOME", str(tmp_path / "model"))
+    """The layer has a home of its own, and it is this one: the tests of the
+    layer never write in the home of the user."""
 
 
 @pytest.fixture(autouse=True)

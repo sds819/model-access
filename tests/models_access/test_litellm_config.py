@@ -72,6 +72,22 @@ def test_a_relative_path_is_looked_for_in_the_home_of_the_user(tmp_path, monkeyp
     assert resolve("litellm_config.yaml", "nengpa/minimax-m2.7")[0] == "openai/MiniMax-M2.7"
 
 
+def test_the_home_of_the_layer_wins_over_the_home_of_the_coder(tmp_path, monkeypatch):
+    """The file belongs to the layer: the layer looks for it in its own home first."""
+    coder = tmp_path / "home"
+    coder.mkdir()
+    layer = tmp_path / "model"
+    layer.mkdir()
+    monkeypatch.setenv("MSWEA_CODER_HOME", str(coder))
+    monkeypatch.setenv("MSWEA_MODEL_HOME", str(layer))
+    (coder / "litellm_config.yaml").write_text(CONFIG, encoding="utf-8")
+    (layer / "litellm_config.yaml").write_text(
+        "model_list:\n  - model_name: nengpa/minimax-m2.7\n    litellm_params:\n      model: openai/Other-Model\n",
+        encoding="utf-8",
+    )
+    assert resolve("litellm_config.yaml", "nengpa/minimax-m2.7")[0] == "openai/Other-Model"
+
+
 def test_a_relative_path_is_looked_for_in_the_working_directory(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
@@ -85,4 +101,5 @@ def test_a_relative_path_that_is_nowhere_says_where_it_was_looked_for(tmp_path, 
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("MSWEA_CODER_HOME", str(home))
-    assert locate("nope.yaml") == home / "nope.yaml"
+    monkeypatch.setenv("MSWEA_MODEL_HOME", str(tmp_path / "model"))
+    assert locate("nope.yaml") == tmp_path / "model" / "nope.yaml"

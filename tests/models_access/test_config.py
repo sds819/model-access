@@ -192,11 +192,25 @@ def test_the_home_of_the_layer_may_be_named(monkeypatch, tmp_path):
     assert config.settings_path() == tmp_path / "layer" / "settings.yaml"
 
 
-def test_the_home_of_the_coder_wins_when_it_is_named(monkeypatch, tmp_path):
-    """One switch moves everything of the user to one place."""
+def test_the_home_of_the_coder_is_not_the_home_of_the_layer(monkeypatch, tmp_path):
+    """The layer writes nothing in the home of another system."""
+    monkeypatch.delenv("MSWEA_MODEL_HOME", raising=False)
     monkeypatch.setenv("MSWEA_CODER_HOME", str(tmp_path / "coder"))
 
-    assert config.settings_path() == tmp_path / "coder" / "settings.yaml"
+    assert config.settings_path() == Path.home() / ".model-access" / "settings.yaml"
+
+
+def test_the_layer_writes_nothing_in_the_home_of_the_coder(monkeypatch, tmp_path):
+    """One switch does not move everything of the user to one place."""
+    coder = tmp_path / "coder"
+    coder.mkdir()
+    monkeypatch.setenv("MSWEA_CODER_HOME", str(coder))
+    monkeypatch.setenv("MSWEA_MODEL_HOME", str(tmp_path / "model"))
+
+    config.write_model("cheap", {"api_key": "sk-cheap"})
+
+    assert list(coder.iterdir()) == []
+    assert (tmp_path / "model" / "settings.yaml").exists()
 
 
 def test_a_model_of_the_registry_is_written_down():

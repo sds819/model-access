@@ -265,7 +265,9 @@ a value is taken away with the command (`model-access model cheap --api-key ""`)
   report says `(none)` while the call goes to the address of the alias.
 - **24.** `paths.py:23-30` says that the home of the coding agent wins when
   it is named; the code says the home of the layer wins. The docstring is
-  right.
+  right, and the rule is the strict one: the home of the coding agent is
+  never the home of the layer. The layer writes nothing there, not even when
+  the switch is named; it reads there, for the keys of the user only.
 - **25.** `check.py:74` asks for 64 tokens and makes two calls: a model that
   thinks for a while answers nothing and is red, and the check costs two calls
   instead of one. The budget of the try-out is 512 tokens now, and the two

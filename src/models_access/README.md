@@ -199,9 +199,10 @@ The settings of the layer live in a home of their own:
 ~/.model-access/.env                 # the keys of the models
 ```
 
-`$MSWEA_CODER_HOME` names the home of the coding agent; when it is set, the
-layer keeps its files there as well, so that one switch moves everything of the
-user to one place. The page shows the file it writes at the top of the page.
+That home is the home of the layer, always: `$MSWEA_CODER_HOME` names the home
+of the coding agent, and the layer writes nothing there. One switch does not
+move everything of the user to one place. The page shows the file it writes at
+the top of the page.
 
 ## Where the keys come from
 
@@ -215,6 +216,9 @@ The layer runs in a process of its own, so it looks for the keys itself:
 and last cc-switch, the program that switches the relay of a client: what it
 has selected fills the gaps. The shell of the user comes first — a key that is
 already in the environment is never overwritten.
+
+The layer reads in the home of the coding agent, and writes in its own home
+only: the keys of the user are there, and the layer looks for them.
 
 The key of a model is the key of its provider in the environment
 (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, … — `PROVIDERS` has the whole list),
@@ -378,9 +382,9 @@ deployments("aliases.yaml")  # the entries of the file, by their alias
 resolve_alias("aliases.yaml", "mine")  # the real model and the parameters of that alias
 ```
 
-A relative path is looked for in the home of the coder (`~/.coderagent`, or
-`MSWEA_CODER_HOME`) first, in the home of the layer (`~/.model-access`, or
-`MSWEA_MODEL_HOME`) after it, and in the working directory last.
+A relative path is looked for in the home of the layer (`~/.model-access`, or
+`MSWEA_MODEL_HOME`) first, in the home of the coder (`~/.coderagent`, or
+`MSWEA_CODER_HOME`) after it, and in the working directory last.
 
 ## The relay of cc-switch
 

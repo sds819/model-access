@@ -6,8 +6,10 @@ other system may take it. Its files live in a home of their own,
 
 The home of the coding agent (`~/.coderagent`, or `MSWEA_CODER_HOME`) is a
 different thing: it holds the sessions, the skills and the configuration of
-the agent. When it is named, the layer keeps its files there as well, so that
-one switch moves everything of the user to one place.
+the agent. The layer keeps its files in its own home, always: one switch does
+not move everything of the user to one place, and the layer does not write in
+the home of another system. It reads there, though: the keys of the user are
+there, and the layer looks for them.
 """
 
 import os
@@ -23,9 +25,9 @@ def config_home() -> Path:
 def model_home() -> Path:
     """Root of the data of the model layer. Overridable via `MSWEA_MODEL_HOME`.
 
-    The home of the layer wins when it is named: the layer is the thing that
-    is named. The home of the coding agent is the one after it: a user who says
-    where the coder lives says it for the layer too.
+    The home of the layer is the home of the layer: the home of the coding
+    agent is never the home of the layer, not even when it is named. The layer
+    writes nothing in the home of another system.
     """
-    home = os.getenv("MSWEA_MODEL_HOME") or os.getenv("MSWEA_CODER_HOME")
+    home = os.getenv("MSWEA_MODEL_HOME")
     return Path(home) if home else Path.home() / ".model-access"
