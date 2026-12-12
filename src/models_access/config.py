@@ -12,20 +12,27 @@ model — the routing of the purposes, what a model takes — belongs to that
 system and stays in its own files.
 """
 
+import os
+import threading
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from models_access.cache_control import MODES as CACHE_MODES
 from models_access.call import check_reserved
 from models_access.diagnose import Settings
 from models_access.paths import model_home
 from models_access.reasoning import EFFORTS
 from models_access.settings import api_base_of, join_name
 from models_access.verbosity import VERBOSITIES
+from models_access.yaml_file import yaml_error as _yaml_error
 
 FILE_NAME = "settings.yaml"
 """The name of the file of the settings, in the home of the layer."""
+
+LOCK = threading.Lock()
+"""The writing of the file: the page and the command may write at the same time."""
 
 FIELDS = (
     "model_name",
@@ -70,13 +77,18 @@ def settings_path() -> Path:
     return model_home() / FILE_NAME
 
 
-def _entry(given: Any) -> dict[str, Any]:
+def _entry(given: Any, strict: bool = True) -> dict[str, Any]:
     """One model of the registry: the fields of a model, in the shape the layer wants.
 
     A field that is not one of them is not read. An empty string is a value: it
     says that the model has no address or no key of its own. A reserved
     parameter is not a parameter: it is dropped, and the rest of the entry is
     kept.
+
+    A strict entry raises on a value the layer cannot use: the caller that
+    writes a model is told that its value is wrong. A lenient entry drops that
+    one field and keeps the rest: the file of the user is read as far as it
+    can be, and the model that is in it is not lost because of one typo.
     """
     if not isinstance(given, dict):
         return {}
@@ -89,6 +101,8 @@ def _entry(given: Any) -> dict[str, Any]:
                     check_reserved(item)
                 except ValueError:
                     """The parameters of the call belong to the caller: they are not read."""
+                    if strict:
+                        raise
                     continue
                 entry[field] = {key: value for key, value in item.items() if key not in ("api_key", "api_base")}
             continue
@@ -103,8 +117,21 @@ def _entry(given: Any) -> dict[str, Any]:
         if field == "reasoning_effort":
             if isinstance(item, str) and item.strip():
                 if item.strip() not in EFFORTS:
-                    raise ValueError(f"unknown reasoning_effort '{item.strip()}'. Use one of: {', '.join(EFFORTS)}.")
+                    if strict:
+                        raise ValueError(
+                            f"unknown reasoning_effort '{item.strip()}'. Use one of: {', '.join(EFFORTS)}."
+                        )
+                    continue
+                    """One field is wrong: the model itself is not lost."""
                 entry[field] = item.strip()
+            continue
+        if field == "set_cache_control":
+            mode = _mode(item)
+            if mode is None:
+                if strict and item not in (None, False, ""):
+                    raise ValueError(f"unknown set_cache_control '{item}'. Use one of: {', '.join(CACHE_MODES)}.")
+                continue
+            entry[field] = mode
             continue
         if not isinstance(item, str):
             continue
@@ -112,24 +139,60 @@ def _entry(given: Any) -> dict[str, Any]:
     return entry
 
 
+def _mode(value: Any) -> str | None:
+    """The mode of the cache control of a value: a mode, or nothing.
+
+    A boolean is the old way of saying it: `true` is the mode of the layer,
+    `false` says that there is no mark at all.
+    """
+    if value is True:
+        return "default_end"
+    if value is False:
+        return "none"
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text if text in CACHE_MODES else None
+
+
 def _registry(value: Any) -> dict[str, dict[str, Any]]:
     """The registry of the models: every model by name, with the fields it knows.
 
-    An entry that is not valid is not read: the rest of the file is.
+    An entry that is not valid keeps the fields that are valid: the model of
+    the user is not lost because one of its fields is wrong.
     """
     if not isinstance(value, dict):
         return {}
     registry = {}
     for name, item in value.items():
         key = str(name).strip()
-        try:
-            entry = _entry(item)
-        except ValueError:
-            """An entry that is broken does not stop the reading of the file."""
-            continue
+        entry = _entry(item, strict=False)
         if key and entry:
             registry[key] = entry
     return registry
+
+
+def _document() -> tuple[dict[str, Any], str]:
+    """The file as it is on the disk, and what is wrong with it.
+
+    The whole document, nothing filtered: the fields the layer does not know
+    stay as they are, so that a file that is written by hand keeps what the
+    hand put in it.
+    """
+    path = settings_path()
+    if not path.exists():
+        return {}, ""
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except UnicodeDecodeError:
+        return {}, "the file of the settings is not UTF-8: it is not read"
+    except yaml.YAMLError as error:
+        return {}, f"the file of the settings is not valid YAML: {_yaml_error(error)}"
+    except OSError as error:
+        return {}, f"the file of the settings cannot be read: {error}"
+    if not isinstance(data, dict):
+        return {}, ""
+    return data, ""
 
 
 def read() -> dict[str, Any]:
@@ -139,17 +202,7 @@ def read() -> dict[str, Any]:
     sense: a number that is not a number is not a setting. A file that cannot
     be parsed is no file: the layer says what is wrong with it in `problem`.
     """
-    path = settings_path()
-    if not path.exists():
-        return {}
-    try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except yaml.YAMLError:
-        return {}
-    except OSError:
-        return {}
-    if not isinstance(data, dict):
-        return {}
+    data, _ = _document()
     values = {key: value for key, value in data.items() if key in FIELDS}
     if "max_retries" in values:
         try:
@@ -167,9 +220,17 @@ def read() -> dict[str, Any]:
             except ValueError:
                 """The parameters of the call belong to the caller: the file may not break it."""
                 values.pop("model_kwargs")
-    if values.get("set_cache_control") is True:
-        """A file that was written before the mode was a mode of its own."""
-        values["set_cache_control"] = "default_end"
+    if "reasoning_effort" in values:
+        effort = values["reasoning_effort"]
+        if not isinstance(effort, str) or effort.strip() not in EFFORTS:
+            """One field is wrong: the file is read as far as it can be."""
+            values.pop("reasoning_effort")
+    if "set_cache_control" in values:
+        mode = _mode(values["set_cache_control"])
+        if mode is None:
+            values.pop("set_cache_control")
+        else:
+            values["set_cache_control"] = mode
     registry = _registry(values.get("models"))
     if registry:
         values["models"] = registry
@@ -183,17 +244,28 @@ def problem() -> str:
 
     The file is written by hand as well: the effort, the verbosity and the
     parameters of the call live there. A typo in it must be said, not raised.
+
+    Nothing of the file is repeated: the line that is broken may hold a key.
     """
-    path = settings_path()
-    if not path.exists():
-        return ""
-    try:
-        yaml.safe_load(path.read_text(encoding="utf-8"))
-    except yaml.YAMLError as error:
-        return f"the file of the settings is not valid YAML: {error}"
-    except OSError as error:
-        return f"the file of the settings cannot be read: {error}"
-    return ""
+    data, error = _document()
+    if error:
+        return error
+    notes: list[str] = []
+    effort = data.get("reasoning_effort")
+    if isinstance(effort, str) and effort.strip() and effort.strip() not in EFFORTS:
+        notes.append(f"the reasoning effort '{effort.strip()}' is not one of: {', '.join(EFFORTS)}")
+    cache = data.get("set_cache_control")
+    if isinstance(cache, str) and cache.strip() and cache.strip() not in CACHE_MODES:
+        notes.append(f"the cache control '{cache.strip()}' is not one of: {', '.join(CACHE_MODES)}")
+    registry = data.get("models")
+    if isinstance(registry, dict):
+        for name, entry in registry.items():
+            if not isinstance(entry, dict):
+                continue
+            effort = entry.get("reasoning_effort")
+            if isinstance(effort, str) and effort.strip() and effort.strip() not in EFFORTS:
+                notes.append(f"the reasoning effort of the model '{name}' is not one of: {', '.join(EFFORTS)}")
+    return "; ".join(notes)
 
 
 def models() -> dict[str, dict[str, Any]]:
@@ -201,10 +273,33 @@ def models() -> dict[str, dict[str, Any]]:
     return dict(read().get("models") or {})
 
 
+def _merged_registry(raw: Any, normalized: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """The registry of the file: the fields of the user, and the fields the layer knows.
+
+    A field the layer does not know stays as it is: the model of the user is
+    not lost because the layer does not use that field.
+    """
+    if not isinstance(raw, dict):
+        return {name: dict(entry) for name, entry in normalized.items()}
+    merged: dict[str, dict[str, Any]] = {}
+    for name, entry in raw.items():
+        key = str(name).strip()
+        if not key:
+            continue
+        fields = dict(entry) if isinstance(entry, dict) else {}
+        fields.update(normalized.get(key) or {})
+        merged[key] = fields
+    for key, entry in normalized.items():
+        merged.setdefault(key, dict(entry))
+    return merged
+
+
 def _write_models(data: dict[str, Any], given: Any) -> None:
     """The models of the registry: the ones of the payload are merged into the ones that are set.
 
     A model that is not given keeps what it has. An empty model is taken away.
+    The parameters of the call are merged, not replaced: the entry keeps the
+    ones it had.
     """
     if not isinstance(given, dict):
         return
@@ -216,7 +311,13 @@ def _write_models(data: dict[str, Any], given: Any) -> None:
         if value is None:
             registry.pop(key, None)
             continue
-        entry = {**registry.get(key, {}), **_entry(value)}
+        old = registry.get(key) if isinstance(registry.get(key), dict) else {}
+        entry = {**old, **_entry(value)}
+        kwargs = {**(old.get("model_kwargs") or {}), **(entry.get("model_kwargs") or {})}
+        if kwargs:
+            entry["model_kwargs"] = kwargs
+        else:
+            entry.pop("model_kwargs", None)
         if entry:
             registry[key] = entry
         else:
@@ -233,8 +334,33 @@ def write(payload: dict) -> Path:
     Only what the payload says is touched: a key that is not given keeps the
     one that is set, an empty key takes it away. A setting that is the default
     is not written at all.
+
+    The file is written under a lock and put in place whole: the page and the
+    command may write at the same time, and a reader never sees half a file.
+    A file that cannot be read is not written over: the user keeps what they
+    have.
     """
-    data = read()
+    with LOCK:
+        return _write_settings(payload)
+
+
+def _write_settings(payload: dict) -> Path:
+    """The settings of the layer, written down, under the lock of the file."""
+    data, error = _document()
+    if error:
+        """A file that cannot be read is not written over."""
+        raise ValueError(error)
+    known = read()
+    for field, value in known.items():
+        if field == "models":
+            continue
+        data[field] = value
+    """The fields the layer manages are the ones it has normalized."""
+    registry = _merged_registry(data.get("models"), known.get("models") or {})
+    if registry:
+        data["models"] = registry
+    else:
+        data.pop("models", None)
     aliases = payload.get("litellm_config")
     alias_path = (
         aliases.strip() if isinstance(aliases, str) and aliases.strip() else str(data.get("litellm_config") or "")
@@ -286,9 +412,13 @@ def write(payload: dict) -> Path:
                 data.pop(field, None)
     cache = payload.get("set_cache_control")
     if cache is not None:
-        if cache:
+        if cache is True:
             """The mode of the cache: the layer knows one, and it is written as it is."""
-            data["set_cache_control"] = "default_end" if cache is True else str(cache)
+            data["set_cache_control"] = "default_end"
+        elif isinstance(cache, str) and cache.strip():
+            if cache.strip() not in CACHE_MODES:
+                raise ValueError(f"unknown set_cache_control '{cache}'. Use one of: {', '.join(CACHE_MODES)}.")
+            data["set_cache_control"] = cache.strip()
         else:
             data.pop("set_cache_control", None)
     kwargs = payload.get("model_kwargs")
@@ -302,8 +432,15 @@ def write(payload: dict) -> Path:
 
     path = settings_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    _write(path, yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
     return path
+
+
+def _write(path: Path, text: str) -> None:
+    """The file is written aside and put in place: a crash does not truncate it."""
+    aside = path.with_suffix(path.suffix + ".tmp")
+    aside.write_text(text, encoding="utf-8")
+    os.replace(aside, path)
 
 
 def write_model(name: str, payload: dict) -> Path:

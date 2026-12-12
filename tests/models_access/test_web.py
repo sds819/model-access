@@ -357,3 +357,12 @@ def test_the_states_of_the_models_are_given_to_the_browser(page):
     body = _get(f"{page}/states")
 
     assert body == '{"cheap": true}'
+
+
+def test_the_page_says_that_a_model_without_a_field_is_not_saved(page):
+    """A name alone is not a model: the page does not say that it saved one."""
+    status, body = _post(page, {"name": "newone", "model_name": "", "api_base": ""})
+
+    assert status == 200
+    assert "nothing to save" in body
+    assert "newone" not in config.models()

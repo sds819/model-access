@@ -14,6 +14,14 @@ CACHE_BREAKPOINT = "cache_breakpoint"
 MAX_BREAKPOINTS = 4
 """The most marks one request may carry."""
 
+MODES = ("default_end", "none")
+"""The modes of the cache control.
+
+`default_end` marks the messages that end a part worth keeping. `none` says
+that there is no mark at all: the prompt is never read from the cache, and
+never written to it.
+"""
+
 
 def _get_content_text(entry: dict) -> str | None:
     if entry["content"] is None:

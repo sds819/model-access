@@ -1,7 +1,9 @@
 """The settings of the layer: the file that keeps them."""
 
+import threading
 from pathlib import Path
 
+import pytest
 import yaml
 
 from models_access import config
@@ -12,6 +14,13 @@ def _file() -> dict:
     """The file of the settings, as it is on the disk."""
     path = model_home() / "settings.yaml"
     return yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def _write(text: str) -> None:
+    """The file of the settings, written by hand."""
+    path = model_home() / "settings.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
 
 
 def test_the_settings_are_written_to_the_file_of_the_layer():
@@ -281,3 +290,85 @@ def test_a_number_that_is_not_a_number_is_not_a_setting():
     config.write_model("cheap", {"max_retries": "many"})
 
     assert config.models() == {}
+
+
+def test_the_key_is_not_in_the_message_of_a_broken_file():
+    """The line that is broken may hold a key: the layer does not repeat it."""
+    _write("model_name: openai/gpt-4o\napi_key: 'sk-SUPERSECRETKEY123\n")
+
+    problem = config.problem()
+
+    assert "sk-SUPERSECRETKEY123" not in problem
+    assert "not valid YAML" in problem
+
+
+def test_writes_that_come_at_the_same_time_are_all_written_down():
+    """The page and the command may write at the same time: nothing is lost."""
+
+    def write(index: int) -> None:
+        config.write_model(f"m{index}", {"api_key": f"sk-{index}"})
+
+    threads = [threading.Thread(target=write, args=(index,)) for index in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert sorted(config.models()) == [f"m{index}" for index in range(8)]
+
+
+def test_a_model_with_a_wrong_field_is_not_lost():
+    """One field is wrong: the model of the user stays in the file."""
+    _write(
+        "models:\n  cheap:\n    api_key: sk-cheap\n    reasoning_effort: huge\n    routing: main\n",
+    )
+
+    config.write({"model_name": "openai/gpt-4o"})
+
+    assert _file()["models"]["cheap"]["api_key"] == "sk-cheap"
+    assert _file()["models"]["cheap"]["routing"] == "main"
+    assert "reasoning effort of the model 'cheap'" in config.problem()
+
+
+def test_a_file_that_is_not_utf8_is_not_a_crash():
+    """A file that another editor has written is not read, and not written over."""
+    path = model_home() / "settings.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes("model_name: openai/gpt-4o\n# 中文\n".encode("gbk"))
+
+    assert config.read() == {}
+    assert "not UTF-8" in config.problem()
+    with pytest.raises(ValueError):
+        config.write({"model_name": "openai/gpt-4o"})
+    assert path.read_bytes().decode("gbk").startswith("model_name")
+
+
+def test_the_effort_of_the_file_is_checked():
+    """A typo in the effort is said, not used."""
+    _write("reasoning_effort: huge\n")
+
+    assert "reasoning_effort" not in config.read()
+    assert "reasoning effort 'huge'" in config.problem()
+
+
+def test_the_cache_control_of_the_file_is_a_mode():
+    _write("set_cache_control: default_start\n")
+
+    assert "set_cache_control" not in config.read()
+    assert "cache control 'default_start'" in config.problem()
+
+
+def test_no_cache_control_at_all_is_a_mode():
+    """`false` says that there is no mark: the layer knows that mode."""
+    _write("set_cache_control: false\n")
+
+    assert config.read()["set_cache_control"] == "none"
+
+
+def test_the_parameters_of_a_model_are_merged():
+    """The entry keeps the parameters it had."""
+    config.write_model("cheap", {"model_kwargs": {"temperature": 0.1}})
+
+    config.write_model("cheap", {"model_kwargs": {"top_p": 0.9}})
+
+    assert config.models()["cheap"]["model_kwargs"] == {"temperature": 0.1, "top_p": 0.9}

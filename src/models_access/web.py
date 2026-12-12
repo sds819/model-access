@@ -596,7 +596,12 @@ class Handler(BaseHTTPRequestHandler):
         name = form.get("name", "").strip()
         if name:
             """A name in the registry: the model is one of the models of the layer."""
-            path = write_model(name, _entry(form, settings()))
+            entry = _entry(form, settings())
+            if not entry:
+                """A model without a field is not a model: the page says so."""
+                self._page({}, f"nothing to save: the model '{name}' has no fields")
+                return
+            path = write_model(name, entry)
             self._page({}, f"saved: {path}")
             return
         path = write(form)

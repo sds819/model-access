@@ -38,6 +38,8 @@ def states() -> dict[str, bool]:
         return {}
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except UnicodeDecodeError:
+        return {}
     except yaml.YAMLError:
         return {}
     except OSError:

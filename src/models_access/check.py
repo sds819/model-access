@@ -13,6 +13,7 @@ import yaml
 from models_access.litellm_config import locate
 from models_access.provider import env_var
 from models_access.settings import hint, key_of, key_source, key_text, provider_of
+from models_access.yaml_file import yaml_error as _yaml_error
 
 GREETING = "你好"
 """The word the layer says to the model: a real talk, not a ping in the dark."""
@@ -30,8 +31,15 @@ def check_litellm_config(path: str, name: str = "") -> dict[str, Any]:
         return {"ok": False, "path": str(file), "aliases": [], "error": "the file does not exist"}
     try:
         data = yaml.safe_load(file.read_text(encoding="utf-8")) or {}
+    except UnicodeDecodeError:
+        return {"ok": False, "path": str(file), "aliases": [], "error": "the file is not UTF-8"}
     except yaml.YAMLError as error:
-        return {"ok": False, "path": str(file), "aliases": [], "error": f"the file is not valid YAML: {error}"}
+        return {
+            "ok": False,
+            "path": str(file),
+            "aliases": [],
+            "error": f"the file is not valid YAML: {_yaml_error(error)}",
+        }
     if not isinstance(data, dict) or not isinstance(data.get("model_list"), list):
         return {"ok": False, "path": str(file), "aliases": [], "error": "the file has no model_list"}
     aliases = [
