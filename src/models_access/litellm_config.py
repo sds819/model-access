@@ -7,7 +7,7 @@ from typing import Any
 
 import yaml
 
-from models_access.paths import config_home, model_home
+from models_access.paths import model_home
 
 logger = logging.getLogger("models_access.litellm_config")
 
@@ -15,16 +15,15 @@ logger = logging.getLogger("models_access.litellm_config")
 def locate(path: str | Path) -> Path:
     """The file of the aliases.
 
-    A relative path is looked for in the homes of the user first and in the
+    A relative path is looked for in the home of the layer first, and in the
     working directory after it: the setting lives in a file that does not move,
-    the working directory does. The home of the layer comes first — the file
-    belongs to the layer — and the home of the coding agent after it, for the
-    files the user has put there already.
+    the working directory does. The layer looks nowhere else: the file of
+    another system is none of its business.
     """
     file = Path(path).expanduser()
     if file.is_absolute():
         return file
-    for candidate in (model_home() / file, config_home() / file, Path.cwd() / file):
+    for candidate in (model_home() / file, Path.cwd() / file):
         if candidate.exists():
             return candidate
     """The file that is not there: the home of the layer is the place to look for it."""

@@ -16,8 +16,9 @@
 - The settings of a model live in the file of the layer (`~/.model-access/settings.yaml`).
   The layer owns that file and its page (`model-access web`) writes it.
 - The keys of the models are in the environment, and the layer looks for them itself
-  (`models_access.env`): the shell of the user first, then `~/.model-access/.env` and
-  `~/.coderagent/.env`, and last cc-switch.
+  (`models_access.env`): the shell of the user first, then `~/.model-access/.env`,
+  and last cc-switch. The layer reads in its own home only: the file of another
+  system is none of its business.
 - The project embraces polymorphism: Every individual class should be simple, but we
   offer alternatives.
 - Every use case should start with the command of the layer, that picks one model and

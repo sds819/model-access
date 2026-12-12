@@ -5,9 +5,8 @@ into the files of Claude Code (`~/.claude/settings.json`) and of Codex
 (`~/.codex/config.toml`). The coding agent reads the same files, so the
 relay is configured in one place.
 
-The values of cc-switch are the last resort: the shell of the user, the
-file of the user (`~/.coderagent/.env`) and the configuration of the user
-(`~/.coderagent/config.yaml`) all win over them.
+The values of cc-switch are the last resort: the shell of the user and the
+file of the layer (`~/.model-access/.env`) all win over them.
 """
 
 import json

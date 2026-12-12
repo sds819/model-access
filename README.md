@@ -24,8 +24,8 @@ demand: importing this package does not pay for it.
   the address of a vendor says its vendor (`api.deepseek.com` is DeepSeek), the
   family of the name says the rest (`MiniMax-M2.7` → `minimax`), and a relay
   says the protocol
-- **finds the key**: the shell of the user first, then `~/.model-access/.env`
-  and `~/.coderagent/.env`, and last the relay of cc-switch
+- **finds the key**: the shell of the user first, then `~/.model-access/.env`,
+  and last the relay of cc-switch
 - **resolves the settings**: the registry of the models wins over the model of
   the session, the session wins over the file of the aliases, the environment
   fills the last gap; a secret is not inherited by another vendor
@@ -89,9 +89,10 @@ The whole story of the page, and of every field of it, is in
 ## Where the keys come from
 
 The layer runs in a process of its own, so it looks for the keys itself: the
-shell of the user first, then `~/.model-access/.env` and `~/.coderagent/.env`,
-and last cc-switch. A layer that stands on its own finds the keys without the
-coding agent.
+shell of the user first, then `~/.model-access/.env`, and last cc-switch. The
+layer reads in its own home, and nowhere else: a layer that stands on its own
+finds the keys without the coding agent, and without the files of another
+system.
 
 ## The settings
 

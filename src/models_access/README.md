@@ -23,7 +23,7 @@ demand: importing this package does not pay for it.
 | it | how |
 |---|---|
 | **names the vendor** | the name of a model says its provider (`openai/gpt-4o`), the address of a vendor says its vendor (`api.deepseek.com` is DeepSeek), the family of the name says the rest (`MiniMax-M2.7` → `minimax`), and a relay says the protocol |
-| **finds the key** | the shell of the user first, then `~/.model-access/.env` and `~/.coderagent/.env`, and last the relay of cc-switch |
+| **finds the key** | the shell of the user first, then `~/.model-access/.env`, and last the relay of cc-switch |
 | **resolves the settings** | the registry of the models wins over the model of the session, the session wins over the file of the aliases, the environment fills the last gap; a secret is not inherited by another vendor |
 | **calls the model** | `LiteLLMBackend` calls it, with retries, with cache control, with the streaming of the answer |
 | **keeps the settings** | one file of its own, `~/.model-access/settings.yaml`, that every system that takes the package reads |
@@ -200,9 +200,9 @@ The settings of the layer live in a home of their own:
 ```
 
 That home is the home of the layer, always: `$MSWEA_CODER_HOME` names the home
-of the coding agent, and the layer writes nothing there. One switch does not
-move everything of the user to one place. The page shows the file it writes at
-the top of the page.
+of the coding agent, and the layer writes nothing there — and reads nothing
+there either. One switch does not move everything of the user to one place.
+The page shows the file it writes at the top of the page.
 
 ## Where the keys come from
 
@@ -210,15 +210,15 @@ The layer runs in a process of its own, so it looks for the keys itself:
 
 ```bash
 ~/.model-access/.env   # the file of the layer
-~/.coderagent/.env     # the file of the coding agent
 ```
 
 and last cc-switch, the program that switches the relay of a client: what it
 has selected fills the gaps. The shell of the user comes first — a key that is
 already in the environment is never overwritten.
 
-The layer reads in the home of the coding agent, and writes in its own home
-only: the keys of the user are there, and the layer looks for them.
+The layer reads in its own home, and nowhere else: the file of another system
+is none of its business. A key that the user keeps in `~/.coderagent/.env` is
+not found by the layer — the coding agent reads it for itself.
 
 The key of a model is the key of its provider in the environment
 (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, … — `PROVIDERS` has the whole list),
@@ -383,8 +383,8 @@ resolve_alias("aliases.yaml", "mine")  # the real model and the parameters of th
 ```
 
 A relative path is looked for in the home of the layer (`~/.model-access`, or
-`MSWEA_MODEL_HOME`) first, in the home of the coder (`~/.coderagent`, or
-`MSWEA_CODER_HOME`) after it, and in the working directory last.
+`MSWEA_MODEL_HOME`) first, and in the working directory last. The layer looks
+nowhere else: the file of another system is none of its business.
 
 ## The relay of cc-switch
 

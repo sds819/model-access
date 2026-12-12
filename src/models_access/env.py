@@ -1,11 +1,12 @@
-"""The keys of the models, from the files of the user and from cc-switch.
+"""The keys of the models, from the file of the layer and from cc-switch.
 
-The layer stands on its own: it does not import the coding agent. It does know
-where the coding agent keeps its files, though, and a user who put a key
-there expects the layer to find it.
+The layer stands on its own: it does not import the coding agent, and it
+reads in its own home only. The file of the layer is `~/.model-access/.env`;
+the file of another system is none of its business, and the layer does not
+open it.
 
-The order is the one of the coding agent: the shell of the user comes first,
-then the files of the user, and last cc-switch — the program that switches the
+The order is the one of the layer: the shell of the user comes first, then
+the file of the layer, and last cc-switch — the program that switches the
 relay of a client. What cc-switch has selected fills the gaps and overwrites
 nothing.
 """
@@ -13,7 +14,7 @@ nothing.
 import os
 from pathlib import Path
 
-from models_access.paths import config_home, model_home
+from models_access.paths import model_home
 from models_access.switcher import apply as apply_switcher
 
 
@@ -47,8 +48,7 @@ def _entries(path: Path) -> dict[str, str]:
 
 def load_env() -> None:
     """Put the keys of the models into the environment."""
-    for path in (model_home() / ".env", config_home() / ".env"):
-        for name, value in _entries(path).items():
-            if value:
-                os.environ.setdefault(name, value)
+    for name, value in _entries(model_home() / ".env").items():
+        if value:
+            os.environ.setdefault(name, value)
     apply_switcher()

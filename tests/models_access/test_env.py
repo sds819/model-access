@@ -1,4 +1,4 @@
-"""The keys of the models: the files of the user, and cc-switch."""
+"""The keys of the models: the file of the layer, and cc-switch."""
 
 import json
 import os
@@ -32,14 +32,14 @@ def test_the_key_of_the_file_of_the_layer_is_in_the_environment():
     assert os.environ["ANTHROPIC_API_KEY"] == "sk-the-key"
 
 
-def test_the_key_of_the_file_of_the_coder_is_in_the_environment():
-    """The layer knows where the coding agent keeps its files."""
+def test_the_key_of_the_file_of_the_coder_is_not_read():
+    """The layer reads in its own home only: the file of another system is not its business."""
     config_home().mkdir(parents=True, exist_ok=True)
     (config_home() / ".env").write_text("ANTHROPIC_API_KEY=sk-the-key-of-the-coder\n", encoding="utf-8")
 
     load_env()
 
-    assert os.environ["ANTHROPIC_API_KEY"] == "sk-the-key-of-the-coder"
+    assert "ANTHROPIC_API_KEY" not in os.environ
 
 
 def test_the_relay_of_cc_switch_is_in_the_environment(monkeypatch, tmp_path):
