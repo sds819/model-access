@@ -450,9 +450,13 @@ def _write_settings(payload: dict) -> Path:
 
 
 def _write(path: Path, text: str) -> None:
-    """The file is written aside and put in place: a crash does not truncate it."""
+    """The file is written aside and put in place: a crash does not truncate it.
+
+    The file holds the keys of the models: only the user may read it.
+    """
     aside = path.with_suffix(path.suffix + ".tmp")
     aside.write_text(text, encoding="utf-8")
+    aside.chmod(0o600)
     os.replace(aside, path)
 
 

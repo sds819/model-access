@@ -1,5 +1,6 @@
 """The settings of the layer: the file that keeps them."""
 
+import os
 import threading
 from pathlib import Path
 
@@ -395,3 +396,11 @@ def test_the_key_of_a_model_of_the_registry_wins_over_the_one_in_the_parameters(
     config.write_model("cheap", {"model_kwargs": {"api_key": "sk-other"}})
 
     assert config.models()["cheap"]["api_key"] == "sk-cheap"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the mode of a file is a thing of POSIX")
+def test_only_the_user_may_read_the_file_of_the_settings():
+    """The file holds the keys of the models: nobody else may read it."""
+    path = config.write({"api_key": "secret"})
+
+    assert path.stat().st_mode & 0o077 == 0
