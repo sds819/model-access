@@ -40,6 +40,7 @@ demand: importing this package does not pay for it.
 | `env` | the keys of the models, from the files of the user and from cc-switch |
 | `settings` | the name, the address, the key and the parameters of a model |
 | `config` | the file of the settings of the layer, and who writes it |
+| `families` | the file of the families of the models, and the vendor of each one |
 | `backends` | the call to the model, its retries and its cache control |
 | `call` | the parameters of a call, and the ones the caller keeps |
 | `streaming` | the events of an answer that arrives in pieces |
@@ -197,6 +198,7 @@ The settings of the layer live in a home of their own:
 ```
 ~/.model-access/settings.yaml        # or $MSWEA_MODEL_HOME/settings.yaml
 ~/.model-access/states.yaml          # the answer of the last try-out of every model
+~/.model-access/families.yaml        # the families of the models, and the vendor of each one
 ~/.model-access/.env                 # the keys of the models
 ```
 

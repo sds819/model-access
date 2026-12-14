@@ -11,6 +11,9 @@ import os
 import re
 from urllib.parse import urlsplit
 
+from models_access.families import DEFAULT
+from models_access.families import mapping as relations
+
 PROVIDERS = {
     "openai": "OPENAI_API_KEY",
     "anthropic": "ANTHROPIC_API_KEY",
@@ -42,23 +45,12 @@ Only the two protocols that the switchers of a client speak: the Anthropic
 one and the OpenAI one, which every relay speaks.
 """
 
-FAMILIES = {
-    "gpt-": "openai",
-    "o1": "openai",
-    "o3": "openai",
-    "o4": "openai",
-    "claude": "anthropic",
-    "gemini": "gemini",
-    "deepseek": "deepseek",
-    "grok": "xai",
-    "qwen": "dashscope",
-    "kimi": "moonshot",
-    "minimax": "minimax",
-    "mistral": "mistral",
-    "command": "cohere",
-    "sonar": "perplexity",
-}
-"""The family of a model says the provider, when the name does not."""
+FAMILIES = DEFAULT
+"""The families of the models: the family of a name says its vendor.
+
+The relations of the user are in the file of the layer: they win over these
+ones, and these ones are the floor.
+"""
 
 
 def split(name: str) -> tuple[str, str]:
@@ -91,9 +83,9 @@ def join(provider: str, model: str) -> str:
 
 def _family_of(model: str) -> str:
     """The vendor that the family of the name says."""
-    for prefix, provider in FAMILIES.items():
+    for prefix, vendor in relations().items():
         if model.lower().startswith(prefix):
-            return provider
+            return vendor
     return ""
 
 

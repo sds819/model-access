@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from models_access.check import check_litellm_config
+from models_access.families import families_path
+from models_access.families import mapping as family_mapping
 from models_access.litellm import litellm_version
 from models_access.provider import PROVIDERS, env_var
 from models_access.settings import ModelSettings, effective_for, effective_of, hint, key_of, key_source, key_text
@@ -129,6 +131,7 @@ def status(model: ModelSettings | None = None) -> dict[str, Any]:
         "aliases": check_litellm_config(str(settings.litellm_config or "")),
         "switcher": {"model": switched_model(), "entries": sorted(switched_entries())},
         "settings": _settings_file(),
+        "families": {"path": str(families_path()), "relations": len(family_mapping())},
     }
 
 
@@ -166,6 +169,7 @@ def text(report: dict) -> str:
     aliases = report.get("aliases") or {}
     switcher = report.get("switcher") or {}
     settings_file = report.get("settings") or {}
+    relations = report.get("families") or {}
     lines = [
         f"package: {package.get('name', '')} {package.get('version', '')}",
         f"python: {report.get('python', '')}",
@@ -174,6 +178,8 @@ def text(report: dict) -> str:
     if settings_file.get("problem"):
         """The file of the settings is broken: the user has to know it."""
         lines.append(f"settings: {settings_file['problem']}")
+    if relations.get("path"):
+        lines.append(f"families: {relations['path']} ({relations.get('relations', 0)} relations)")
     if model.get("model_name"):
         lines += [
             f"model: {model['model_name']}",
