@@ -559,7 +559,9 @@ def test_the_message_of_the_page_is_in_the_language_of_the_browser(page):
 
 
 def test_the_message_of_the_relations_is_in_the_language_of_the_browser(page):
-    status, body = _post(page, {"action": "families-save", "family": "my-model", "family_provider": "groq"}, language="zh-CN")
+    status, body = _post(
+        page, {"action": "families-save", "family": "my-model", "family_provider": "groq"}, language="zh-CN"
+    )
 
     assert status == 200
     assert "已保存" in body

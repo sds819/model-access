@@ -63,7 +63,9 @@ def _read(path: str, stamp: int) -> dict[str, str]:
         return {}
     if not isinstance(data, dict):
         return {}
-    return {str(key): str(value).strip() if value is not None else "" for key, value in data.items() if str(key).strip()}
+    return {
+        str(key): str(value).strip() if value is not None else "" for key, value in data.items() if str(key).strip()
+    }
 
 
 def read() -> dict[str, str]:

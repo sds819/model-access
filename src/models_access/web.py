@@ -464,8 +464,8 @@ def _families_rows(language: str) -> str:
     own = families.read()
     return "".join(
         f'<tr data-family="{html.escape(prefix)}" data-vendor="{html.escape(vendor)}">'
-        f'<td><code>{html.escape(prefix)}</code></td><td>{html.escape(vendor)}</td>'
-        f'<td>{text("from_file" if prefix in own else "from_builtin", language)}</td>'
+        f"<td><code>{html.escape(prefix)}</code></td><td>{html.escape(vendor)}</td>"
+        f"<td>{text('from_file' if prefix in own else 'from_builtin', language)}</td>"
         '<td class="actions">'
         f'<button type="button" onclick="fillFamilies(this.closest(\'tr\'))">{text("edit", language)}</button>'
         f'<button type="button" onclick="removeFamily(this.closest(\'tr\'))">{text("delete", language)}</button>'

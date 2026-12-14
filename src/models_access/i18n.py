@@ -105,7 +105,10 @@ TEXT = {
     "msg_saved": {"en": "saved: {path}", "zh": "已保存：{path}"},
     "msg_updated": {"en": "updated: {path}", "zh": "已更新：{path}"},
     "msg_taken": {"en": "taken away: {path}", "zh": "已删除：{path}"},
-    "msg_family_saved": {"en": "saved: {family} is a {vendor} ({path})", "zh": "已保存：{family} 属于 {vendor}（{path}）"},
+    "msg_family_saved": {
+        "en": "saved: {family} is a {vendor} ({path})",
+        "zh": "已保存：{family} 属于 {vendor}（{path}）",
+    },
     "msg_family_taken": {"en": "taken away: {family} ({path})", "zh": "已删除：{family}（{path}）"},
     "msg_no_family": {"en": "nothing to save: the family has no name", "zh": "没有保存：家族没有名字"},
     "msg_no_model": {
