@@ -41,6 +41,7 @@ demand: importing this package does not pay for it.
 | `settings` | the name, the address, the key and the parameters of a model |
 | `config` | the file of the settings of the layer, and who writes it |
 | `families` | the file of the families of the models, and the vendor of each one |
+| `i18n` | the words of the page, in the language the browser asks for |
 | `backends` | the call to the model, its retries and its cache control |
 | `call` | the parameters of a call, and the ones the caller keeps |
 | `streaming` | the events of an answer that arrives in pieces |
@@ -119,6 +120,10 @@ model-access web --port 9000           # another port
 
 The command prints the address of the page and waits. `Ctrl+C` stops it.
 
+The page is written in English and in Chinese. The browser says which of the
+two it reads — the `Accept-Language` header — and the page is written in that
+one: the fields, the buttons, the table and the messages of it.
+
 **Keep it on `127.0.0.1`.** The page writes a key to a file: a machine that is
 not yours must not reach it. The page itself refuses a request that comes from
 another site (`403`), and a request whose host is not this machine — a name
@@ -165,6 +170,7 @@ The buttons:
 | **Add** | empties the form, so that a new model can be written in it. |
 | **Edit** | fills the form with that row, so that a model can be changed. |
 | **Delete** | takes a model of the registry away. The model of the session cannot be deleted. |
+| **Family relations** | opens a window with the relations of the families: the beginning of the name of a model says its vendor. A relation may be written, changed or taken away there, and the relations that come with the layer may be brought in — nothing is taken away. |
 
 A try-out is a real talk: the layer says **你好** to the model, and the answer
 comes in a window of its own, with the latency and the cost of the call. The
@@ -318,6 +324,29 @@ env_var("openai")  # "OPENAI_API_KEY"
 The address says the protocol, not the vendor: a relay speaks the OpenAI
 protocol for every vendor, and its key is the key of the relay. The address of
 a vendor is the vendor, and that one has a key of its own.
+
+## The families of the models
+
+The family of a model is the beginning of its name: `gpt-` says OpenAI,
+`claude` says Anthropic. The relations live in a file of the layer, and the
+user may write his own there:
+
+```yaml
+# ~/.model-access/families.yaml
+gpt-: openai
+my-model: groq
+```
+
+The relations of the file win over the ones that come with the layer, and the
+ones that come with the layer are the floor: a relation is never taken away.
+The page writes that file: **Family relations** opens the window of the
+relations, a relation may be written, changed or taken away there, and
+*Update to the latest* brings in the relations of the new layer — the relations
+of the file keep their value, and none is taken away.
+
+A relation that is taken away is written down with no vendor (`minimax:`): the
+family says nothing, and the layer does not guess the vendor of it. The update
+brings it back.
 
 ## Call a model
 

@@ -9,6 +9,7 @@ effort. The reading of the file stays in the agent.
 import os
 from typing import Any, Protocol
 
+from models_access.i18n import text
 from models_access.litellm_config import deployments
 from models_access.litellm_config import resolve as resolve_alias
 from models_access.provider import PROVIDERS, env_base, env_key, env_var, is_relay, join, normalize, provider_of, split
@@ -225,23 +226,38 @@ def model_view_of(model: ModelSettings) -> dict[str, Any]:
     }
 
 
-def key_text(view: dict) -> str:
+def key_text(view: dict, language: str = "en") -> str:
     """The key of a view, in a line: whether it is set and where it comes from."""
     if not view.get("api_key_set"):
-        return "not set"
-    source = "the settings" if view.get("key_source") == "settings" else f"the environment ({view.get('key_env', '')})"
-    return f"set ({view.get('api_key_hint', '')}) from {source}"
+        return text("not_set", language)
+    source = (
+        text("the_settings", language)
+        if view.get("key_source") == "settings"
+        else f"{text('the_environment', language)} ({view.get('key_env', '')})"
+    )
+    return f"{text('is_set', language)} ({view.get('api_key_hint', '')}) {text('from', language)} {source}"
 
 
-def view_text(view: dict, path: str = "") -> str:
+def key_hint_text(view: dict, language: str = "en") -> str:
+    """The key of a view, as a hint: whether it is set, and how it looks.
+
+    A key belongs to its vendor: the vendor is not in the hint, and the secret
+    itself is never in it.
+    """
+    if not view.get("api_key_set"):
+        return text("not_set", language)
+    return f"{text('is_set', language)} ({view.get('api_key_hint', '')})"
+
+
+def view_text(view: dict, path: str = "", language: str = "en") -> str:
     """The settings of the model, as the terminal and the interface show them."""
     base = str(view.get("api_base", "")) or env_base(str(view.get("model_name", "")))
     """The address that is in use: the one of the settings, else the one of the environment."""
     lines = [
         f"model: {view.get('model_name', '')}",
-        f"provider: {view.get('provider', '') or '(none)'}",
-        f"api base: {base or '(none)'}",
-        f"api key: {key_text(view)}",
+        f"provider: {view.get('provider', '') or text('none', language)}",
+        f"api base: {base or text('none', language)}",
+        f"api key: {key_text(view, language)}",
         f"max retries: {view.get('max_retries', 0)}",
     ]
     if path:

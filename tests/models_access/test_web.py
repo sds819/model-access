@@ -8,7 +8,7 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from models_access import config, web
+from models_access import config, families, web
 from models_access.paths import model_home
 from models_access.state import set_state, states
 from models_access.web import Handler
@@ -25,16 +25,21 @@ def page():
     server.server_close()
 
 
-def _get(url: str) -> str:
-    with urllib.request.urlopen(url, timeout=10) as answer:
+def _get(url: str, language: str = "") -> str:
+    request = urllib.request.Request(url)
+    if language:
+        request.add_header("Accept-Language", language)
+    with urllib.request.urlopen(request, timeout=10) as answer:
         return answer.read().decode("utf-8")
 
 
-def _post(url: str, fields: dict[str, str], origin: str = "") -> tuple[int, str]:
+def _post(url: str, fields: dict[str, str], origin: str = "", language: str = "") -> tuple[int, str]:
     data = "&".join(f"{key}={value}" for key, value in fields.items()).encode("utf-8")
     request = urllib.request.Request(url, data=data, method="POST")
     if origin:
         request.add_header("Origin", origin)
+    if language:
+        request.add_header("Accept-Language", language)
     try:
         with urllib.request.urlopen(request, timeout=60) as answer:
             return answer.status, answer.read().decode("utf-8")
@@ -444,3 +449,135 @@ def test_the_address_of_the_page_is_the_one_that_is_bound():
         assert web.address_of(server) == f"http://127.0.0.1:{server.server_address[1]}"
     finally:
         server.server_close()
+
+
+def test_the_page_offers_the_relations_of_the_families(page):
+    body = _get(page)
+
+    assert 'id="families-open"' in body
+    assert 'id="families-dialog"' in body
+    assert 'name="family"' in body
+    assert 'name="family_provider"' in body
+
+
+def test_the_window_of_the_families_shows_the_relations_of_the_layer(page):
+    body = _get(page)
+
+    assert "<code>gpt-</code>" in body
+    assert "built-in" in body
+    """A relation that comes with the layer is marked as such."""
+
+
+def test_saving_a_relation_writes_it_down(page):
+    status, body = _post(page, {"action": "families-save", "family": "my-model", "family_provider": "groq"})
+
+    assert status == 200
+    assert "saved" in body
+    assert families.read()["my-model"] == "groq"
+
+
+def test_a_relation_that_is_changed_keeps_its_value(page):
+    families.save("gpt-", "openai")
+
+    _post(page, {"action": "families-save", "family": "gpt-", "family_provider": "together_ai"})
+
+    assert families.read()["gpt-"] == "together_ai"
+
+
+def test_a_relation_that_is_taken_away_is_gone(page):
+    families.save("my-model", "groq")
+
+    status, body = _post(page, {"action": "families-delete", "family": "my-model"})
+
+    assert status == 200
+    assert "taken away" in body
+    assert "my-model" not in families.read()
+
+
+def test_a_vendor_that_is_not_one_of_the_layer_is_not_saved(page):
+    status, body = _post(page, {"action": "families-save", "family": "my-model", "family_provider": "nowhere"})
+
+    assert status == 200
+    assert "not a vendor" in body
+    assert families.read() == {}
+
+
+def test_the_update_brings_the_relations_of_the_layer_and_keeps_the_ones_of_the_user(page):
+    families.save("gpt-", "together_ai")
+
+    status, body = _post(page, {"action": "families-update"})
+
+    assert status == 200
+    assert "updated" in body
+    assert families.read()["gpt-"] == "together_ai"
+    """The relation of the user keeps its value."""
+    assert families.read()["claude"] == "anthropic"
+    """The relation of the layer comes in, and nothing is taken away."""
+
+
+def test_the_page_is_in_english_when_the_browser_asks_for_it(page):
+    body = _get(page, "en-US,en;q=0.9")
+
+    assert '<html lang="en">' in body
+    assert "<h1>Settings</h1>" in body
+    assert "Family relations" in body
+
+
+def test_the_page_is_in_chinese_when_the_browser_asks_for_it(page):
+    """The browser says which language it reads: the page is written in that one."""
+    body = _get(page, "zh-CN,zh;q=0.9,en;q=0.8")
+
+    assert '<html lang="zh">' in body
+    assert "<h1>设置</h1>" in body
+    assert "<h1>模型</h1>" in body
+    assert "家族关系" in body
+    assert "更新到最新" in body
+
+
+def test_the_whole_page_is_in_the_language_of_the_browser(page):
+    """Not the title alone: the fields, the buttons and the table are in it too."""
+    body = _get(page, "zh-CN")
+
+    for word in ("名字", "厂商", "密钥", "状态", "保存", "试跑", "新增", "编辑", "删除", "关闭"):
+        assert word in body
+    assert "the name the routing uses" not in body
+
+
+def test_a_browser_that_asks_for_neither_gets_english(page):
+    body = _get(page, "fr-FR,fr;q=0.9")
+
+    assert '<html lang="en">' in body
+    assert "<h1>Settings</h1>" in body
+
+
+def test_the_message_of_the_page_is_in_the_language_of_the_browser(page):
+    status, body = _post(page, {"action": "save", "model_name": "gpt-4o"}, language="zh-CN")
+
+    assert status == 200
+    assert "已保存" in body
+    assert config.read()["model_name"] == "gpt-4o"
+
+
+def test_the_message_of_the_relations_is_in_the_language_of_the_browser(page):
+    status, body = _post(page, {"action": "families-save", "family": "my-model", "family_provider": "groq"}, language="zh-CN")
+
+    assert status == 200
+    assert "已保存" in body
+    assert families.read()["my-model"] == "groq"
+
+
+def test_the_try_out_says_it_in_the_language_of_the_browser(page):
+    status, body = _post(f"{page}/test", {"model_name": "not-a-real-provider/nope"}, language="zh-CN")
+
+    assert status == 200
+    assert "模型: not-a-real-provider/nope" in body
+
+
+def test_the_key_of_the_table_is_in_the_language_of_the_browser(page):
+    config.write({"model_name": "openai/gpt-4o", "api_key": "sk-secret-value"})
+
+    body = _get(page, "zh-CN")
+
+    assert "sk-secret-value" not in body
+    assert "已设置" in body
+    assert "来自" in body

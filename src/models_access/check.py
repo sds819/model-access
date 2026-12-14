@@ -10,6 +10,7 @@ from typing import Any
 
 import yaml
 
+from models_access.i18n import text
 from models_access.litellm_config import locate
 from models_access.provider import env_var
 from models_access.settings import hint, key_of, key_source, key_text, provider_of, safe_error
@@ -140,28 +141,30 @@ def test_connection(effective: dict, backend=None) -> dict[str, Any]:
     return report
 
 
-def report_text(report: dict) -> str:
+def report_text(report: dict, language: str = "en") -> str:
     """The report of a try-out, as the terminal and the interface show it."""
     resolved = report.get("resolved") or {}
     lines = [
-        f"model: {resolved.get('model_name', '')}",
-        f"provider: {resolved.get('provider', '') or '(none)'}",
-        f"api base: {resolved.get('api_base', '') or '(none)'}",
-        f"api key: {key_text(resolved)}",
-        f"query: {report.get('query') or GREETING}",
+        f"{text('model', language)}: {resolved.get('model_name', '')}",
+        f"{text('provider', language)}: {resolved.get('provider', '') or text('none', language)}",
+        f"{text('api_base', language)}: {resolved.get('api_base', '') or text('none', language)}",
+        f"{text('api_key', language)}: {key_text(resolved, language)}",
+        f"{text('query', language)}: {report.get('query') or GREETING}",
     ]
     if report.get("error"):
-        lines.append(f"error: {report['error']}")
+        lines.append(f"{text('error', language)}: {report['error']}")
         return "\n".join(lines)
     answer = str(report.get("content") or "").strip()
-    lines.append(f"answer: {answer or '(the model did not answer)'}")
-    lines.append(f"latency: {report.get('latency_ms', 0)} ms")
-    lines.append(f"cost: {report.get('cost', 0.0):.6f}")
+    lines.append(f"{text('answer', language)}: {answer or text('no_answer', language)}")
+    lines.append(f"{text('latency', language)}: {report.get('latency_ms', 0)} ms")
+    lines.append(f"{text('cost', language)}: {report.get('cost', 0.0):.6f}")
     tools = report.get("tools") or {}
     lines.append(
-        "tools: the model calls the tools" if tools.get("ok") else f"tools: {tools.get('error', 'not checked')}"
+        f"{text('tools', language)}: {text('tools_ok', language)}"
+        if tools.get("ok")
+        else f"{text('tools', language)}: {tools.get('error', '') or text('tools_not_checked', language)}"
     )
     aliases = report.get("file") or {}
     if not aliases.get("ok", True):
-        lines.append(f"aliases file: {aliases.get('error', '')}")
+        lines.append(f"{text('aliases_file', language)}: {aliases.get('error', '')}")
     return "\n".join(lines)

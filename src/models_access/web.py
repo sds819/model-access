@@ -23,13 +23,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from string import Template
 from urllib.parse import parse_qs
 
-from models_access import config
+from models_access import config, families
 from models_access.check import report_text, test_connection
 from models_access.config import delete_model, settings, settings_path, write, write_model
 from models_access.diagnose import Settings, effective, status, view
 from models_access.env import load_env
+from models_access.i18n import TEXT, language_of, text
 from models_access.provider import PROVIDERS, provider_of
-from models_access.settings import effective_for, join_name, key_text, safe_error, secret_of, split
+from models_access.settings import effective_for, join_name, key_hint_text, key_text, safe_error, secret_of, split
 from models_access.state import set_state, states
 
 
@@ -152,6 +153,7 @@ dialog {
 }
 dialog::backdrop { background: rgba(0, 0, 0, 0.35); backdrop-filter: blur(6px); }
 dialog .row { justify-content: space-between; margin-bottom: 10px; }
+dialog .row.actions { justify-content: flex-start; flex-wrap: wrap; }
 dialog pre { white-space: pre-wrap; margin: 0; font: inherit; }
 
 input, select, button {
@@ -198,86 +200,100 @@ table.models td.state.none { color: var(--muted); }
 
 PAGE = Template(
     """<!doctype html>
-<html lang="en">
+<html lang="$lang">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>model-access — settings</title>
+<title>$t_title</title>
 <style>$style</style>
 </head>
 <body>
 <main class="page">
-  <h1>Models</h1>
-  <p class="note">
-    The settings are written to the configuration file of the layer
-    (<code id="config-path">$path</code>). The coding agent reads them from
-    there. A key is never shown: only whether there is one, and where it comes
-    from. The state of a model is the answer of the last try-out: green when it
-    answered, red when it did not, gray when nobody tried it out.
-  </p>
+  <h1>$t_models</h1>
+  <p class="note">$t_intro_1<code id="config-path">$path</code>$t_intro_2</p>
   <p class="note" id="config-problem">$problem</p>
+
+  <div class="row">
+    <button type="button" id="families-open">$t_title_families</button>
+    <span class="note">$t_families_hint</span>
+  </div>
 
   <table class="models">
     <thead>
-      <tr><th>Name</th><th>Model</th><th>Address</th><th>Key</th><th>State</th>
-        <th><button type="button" id="model-add" title="add a model to the registry">Add</button></th></tr>
+      <tr><th>$t_head_name</th><th>$t_head_model</th><th>$t_head_address</th><th>$t_head_key</th><th>$t_head_state</th>
+        <th><button type="button" id="model-add" title="$t_title_add">$t_add</button></th></tr>
     </thead>
     <tbody>$rows</tbody>
   </table>
 
-  <h1>Settings</h1>
+  <h1>$t_settings</h1>
   <form id="model-form" method="post">
-    <label>Name in the registry
-      <input id="model-entry" name="name" value="" placeholder="the name the routing uses">
-      <small class="source">the name of a model of the registry. An empty name is the model of the session.</small>
+    <label>$t_label_registry
+      <input id="model-entry" name="name" value="" placeholder="$t_placeholder_registry">
+      <small class="source">$t_hint_registry</small>
     </label>
-    <label>Provider
+    <label>$t_label_provider
       <select id="model-provider" name="provider">$providers</select>
-      <small class="source">the provider of the model; the backend puts it in front of the name</small>
+      <small class="source">$t_hint_provider</small>
     </label>
-    <label>Model name
+    <label>$t_label_model
       <input id="model-name" name="model_name" value="$model" placeholder="gpt-4o">
-      <small class="source">the name of the model on its own, without the provider</small>
+      <small class="source">$t_hint_model</small>
     </label>
-    <label>API base
+    <label>$t_label_base
       <input id="api-base" name="api_base" value="$api_base" placeholder="https://api.deepseek.com">
     </label>
-    <label>API key
-      <input id="api-key" name="api_key" type="password" value="" placeholder="the key that is set">
+    <label>$t_label_key
+      <input id="api-key" name="api_key" type="password" value="" placeholder="$t_placeholder_key">
       <small id="model-key-source" class="source">$key</small>
-      <small class="source">an empty field keeps the key that is set</small>
+      <small class="source">$t_hint_key</small>
     </label>
-    <label>Max retries
+    <label>$t_label_retries
       <input id="max-retries" name="max_retries" type="number" min="0" max="20" value="$max_retries">
     </label>
-    <label>Aliases
-      <input id="aliases" name="litellm_config" value="$aliases" placeholder="the file of the aliases">
-      <small class="source">the file of the aliases of the models</small>
+    <label>$t_label_aliases
+      <input id="aliases" name="litellm_config" value="$aliases" placeholder="$t_placeholder_aliases">
+      <small class="source">$t_hint_aliases</small>
     </label>
-    <p class="note">
-      The rest of the model — the reasoning, the verbosity, the cache control —
-      is written in the configuration file. An empty field is not a value: the
-      setting that is written down stays. A setting is taken away in the
-      configuration file.
-    </p>
+    <p class="note">$t_note_rest</p>
     <div class="row">
-      <button type="submit" class="primary" name="action" value="save">Save</button>
-      <button type="button" id="model-test">Test</button>
+      <button type="submit" class="primary" name="action" value="save">$t_save</button>
+      <button type="button" id="model-test">$t_test</button>
       <span id="config-message" class="note">$message</span>
     </div>
-    <p class="note">
-      The test tries the settings of this form out. It writes nothing, and the
-      key it uses is the one that is set.
-    </p>
+    <p class="note">$t_note_test</p>
   </form>
 </main>
 
 <dialog id="model-dialog">
   <div class="row">
-    <strong>Test</strong>
-    <button type="button" id="model-dialog-close">Close</button>
+    <strong>$t_test</strong>
+    <button type="button" id="model-dialog-close">$t_close</button>
   </div>
   <pre id="model-dialog-text"></pre>
+</dialog>
+
+<dialog id="families-dialog">
+  <div class="row">
+    <strong>$t_title_families</strong>
+    <button type="button" id="families-close">$t_close</button>
+  </div>
+  <p class="note">$t_families_1<code>$families_path</code>$t_families_2</p>
+  <form id="families-form" method="post">
+    <table class="models">
+      <thead>
+        <tr><th>$t_head_family</th><th>$t_head_vendor</th><th>$t_head_from</th><th></th></tr>
+      </thead>
+      <tbody>$families_rows</tbody>
+    </table>
+    <div class="row actions">
+      <input id="family-name" name="family" value="" placeholder="$t_placeholder_family">
+      <select id="family-provider" name="family_provider">$family_providers</select>
+      <button type="submit" name="action" value="families-save">$t_save</button>
+      <button type="submit" name="action" value="families-update">$t_update</button>
+      <span class="note">$families_message</span>
+    </div>
+  </form>
 </dialog>
 
 <script>
@@ -314,12 +330,12 @@ document.getElementById("model-dialog-close").addEventListener("click", () => {
    own, so the browser waits for the answer and not for a whole page. */
 document.getElementById("model-test").addEventListener("click", async () => {
   const form = document.getElementById("model-form");
-  showResult("testing...");
+  showResult("$t_js_testing");
   try {
     const answer = await fetch("test", {method: "POST", body: new URLSearchParams(new FormData(form))});
     showResult(await answer.text());
   } catch (error) {
-    showResult("error: " + error);
+    showResult("$t_js_error" + error);
   }
   refreshStates();
 });
@@ -336,7 +352,7 @@ document.getElementById("model-add").addEventListener("click", () => {
   field("api-key", "");
   field("aliases", "");
   field("max-retries", "");
-  document.getElementById("config-message").textContent = "a new model: give it a name and save it";
+  document.getElementById("config-message").textContent = "$t_js_new_model";
   document.getElementById("model-entry").focus();
   form.scrollIntoView({behavior: "smooth", block: "nearest"});
 });
@@ -354,7 +370,7 @@ function fillForm(row) {
 }
 
 async function testRow(row) {
-  showResult("testing...");
+  showResult("$t_js_testing");
   try {
     const answer = await fetch("test-row", {
       method: "POST",
@@ -362,7 +378,7 @@ async function testRow(row) {
     });
     showResult(await answer.text());
   } catch (error) {
-    showResult("error: " + error);
+    showResult("$t_js_error" + error);
   }
   refreshStates();
 }
@@ -374,6 +390,42 @@ async function removeModel(row) {
   });
   location.reload();
 }
+
+/* The relations of the families have a window of their own: the table of the
+   models does not move under the reader. The query keeps the window open after
+   a write: the page comes back, and the window is wanted again. */
+function showFamilies() {
+  history.replaceState(null, "", "?families=1");
+  document.getElementById("families-dialog").showModal();
+}
+
+document.getElementById("families-open").addEventListener("click", showFamilies);
+
+document.getElementById("families-close").addEventListener("click", () => {
+  document.getElementById("families-dialog").close();
+  history.replaceState(null, "", location.pathname);
+});
+
+/* A row of the relations is a family and its vendor: the form is filled in
+   with them, so that the relation can be changed. */
+function fillFamilies(row) {
+  document.getElementById("family-name").value = row.dataset.family;
+  document.getElementById("family-provider").value = row.dataset.vendor;
+}
+
+/* A relation is taken away: the one of the file is gone, and the one of the
+   layer does not come back on its own. */
+async function removeFamily(row) {
+  await fetch("", {
+    method: "POST",
+    body: new URLSearchParams({action: "families-delete", family: row.dataset.family}),
+  });
+  location.reload();
+}
+
+if (new URLSearchParams(location.search).get("families")) {
+  document.getElementById("families-dialog").showModal();
+}
 </script>
 </body>
 </html>
@@ -381,7 +433,7 @@ async function removeModel(row) {
 )
 
 
-def _providers(selected: str, current: Settings) -> str:
+def _providers(selected: str, current: Settings, language: str) -> str:
     """The providers to choose from: the ones of the layer, and the ones that are in use.
 
     A provider that is not one of ours is still the one of the user: the field
@@ -390,12 +442,36 @@ def _providers(selected: str, current: Settings) -> str:
     names = {*PROVIDERS, selected}
     for entry_name, entry in (current.models or {}).items():
         names.add(split(str((entry or {}).get("model_name") or entry_name))[0])
-    options = ['<option value="">(none)</option>']
+    options = [f'<option value="">{text("none", language)}</option>']
     options += [
         f'<option value="{html.escape(name)}"{" selected" if name == selected else ""}>{html.escape(name)}</option>'
         for name in sorted(name for name in names if name)
     ]
     return "".join(options)
+
+
+def _family_providers() -> str:
+    """The vendors a family may belong to: the ones of the layer."""
+    return "".join(f'<option value="{name}">{name}</option>' for name in sorted(PROVIDERS))
+
+
+def _families_rows(language: str) -> str:
+    """The relations of the families: what the layer uses, and where it comes from.
+
+    A relation of the file of the user comes first: it is the one that is
+    used, and the ones that come with the layer are the floor.
+    """
+    own = families.read()
+    return "".join(
+        f'<tr data-family="{html.escape(prefix)}" data-vendor="{html.escape(vendor)}">'
+        f'<td><code>{html.escape(prefix)}</code></td><td>{html.escape(vendor)}</td>'
+        f'<td>{text("from_file" if prefix in own else "from_builtin", language)}</td>'
+        '<td class="actions">'
+        f'<button type="button" onclick="fillFamilies(this.closest(\'tr\'))">{text("edit", language)}</button>'
+        f'<button type="button" onclick="removeFamily(this.closest(\'tr\'))">{text("delete", language)}</button>'
+        "</td></tr>"
+        for prefix, vendor in families.mapping().items()
+    )
 
 
 def _number(value: str) -> int | None:
@@ -413,10 +489,12 @@ def _state(value: bool | None) -> str:
     return f'<td class="state {"ok" if value else "bad"}">{"✔" if value else "×"}</td>'
 
 
-def _row(fields: dict) -> str:
+def _row(fields: dict, language: str) -> str:
     """One row of the table: a model, its address, its key, and what one can do with it."""
     delete = (
-        '<button type="button" onclick="removeModel(this.closest(\'tr\'))">Delete</button>' if fields["name"] else ""
+        f'<button type="button" onclick="removeModel(this.closest(\'tr\'))">{text("delete", language)}</button>'
+        if fields["name"]
+        else ""
     )
     return (
         f'<tr data-name="{html.escape(fields["name"])}" data-model="{html.escape(fields["model"])}"'
@@ -425,18 +503,18 @@ def _row(fields: dict) -> str:
         f' data-state="{html.escape(fields["state_key"])}">'
         f"<td><code>{html.escape(fields['label'])}</code></td>"
         f"<td>{html.escape(fields['shown'])}</td>"
-        f'<td class="address">{html.escape(fields["address"]) or "(none)"}</td>'
-        f'<td title="{html.escape(fields["key"])}">{html.escape(fields["key"].split(" from ")[0])}</td>'
+        f'<td class="address">{html.escape(fields["address"]) or text("none", language)}</td>'
+        f'<td title="{html.escape(fields["key"])}">{html.escape(fields["key_short"])}</td>'
         f"{_state(fields['state'])}"
         '<td class="actions">'
-        '<button type="button" onclick="fillForm(this.closest(\'tr\'))">Edit</button>'
-        '<button type="button" onclick="testRow(this.closest(\'tr\'))">Test</button>'
+        f'<button type="button" onclick="fillForm(this.closest(\'tr\'))">{text("edit", language)}</button>'
+        f'<button type="button" onclick="testRow(this.closest(\'tr\'))">{text("test", language)}</button>'
         f"{delete}"
         "</td></tr>"
     )
 
 
-def _rows(current: Settings) -> str:
+def _rows(current: Settings, language: str) -> str:
     """The table of the models: the model of the session first, then the ones of the registry.
 
     The row of the session carries the settings of the session. A row of the
@@ -458,10 +536,12 @@ def _rows(current: Settings) -> str:
                 "address": str(session.get("api_base") or ""),
                 "aliases": current.litellm_config,
                 "retries": str(current.max_retries),
-                "key": key_text(session),
+                "key": key_text(session, language),
+                "key_short": key_hint_text(session, language),
                 "state": known.get(current.model_name),
                 "state_key": current.model_name,
-            }
+            },
+            language,
         )
     ]
     for entry_name in sorted(current.models or {}):
@@ -480,10 +560,12 @@ def _rows(current: Settings) -> str:
                     "address": str(found.get("api_base") or ""),
                     "aliases": str(entry.get("litellm_config") or ""),
                     "retries": str(entry.get("max_retries") or ""),
-                    "key": key_text(found),
+                    "key": key_text(found, language),
+                    "key_short": key_hint_text(found, language),
                     "state": known.get(entry_name),
                     "state_key": entry_name,
-                }
+                },
+                language,
             )
         )
     return "".join(rows)
@@ -621,10 +703,14 @@ class Handler(BaseHTTPRequestHandler):
         """The path of the request, without the query."""
         return self.path.split("?")[0].rstrip("/") or "/"
 
+    def _language(self) -> str:
+        """The language of the reader: the one the browser asks for."""
+        return language_of(self.headers.get("Accept-Language", "") or "")
+
     def _error(self, form: dict[str, str], error: Exception) -> None:
         """The page with the error on it, or the error alone when even that fails."""
         try:
-            self._page(form, f"error: {safe_error(error, self._secret())}")
+            self._page(form, text("msg_error", self._language()).format(error=safe_error(error, self._secret())))
         except (BrokenPipeError, ConnectionAbortedError):
             """The browser is gone: there is nobody left to tell."""
         except Exception:
@@ -640,12 +726,24 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post(self, form: dict[str, str]) -> None:
         """The work of the page: write the settings down, or try them out."""
+        language = self._language()
+        if form.get("action") == "families-update":
+            """The relations that come with the layer, in the file of the user:
+            a relation of the file keeps its value, and nothing is taken away."""
+            self._page({}, "", text("msg_updated", language).format(path=families.update()))
+            return
+        if form.get("action") == "families-save":
+            self._page({}, "", self._save_family(form, language))
+            return
+        if form.get("action") == "families-delete":
+            self._page({}, "", self._delete_family(form, language))
+            return
         if form.get("action") == "test":
             self._try_out(form)
             return
         if form.get("action") == "delete":
             path = delete_model(form.get("name", "").strip())
-            self._page({}, f"taken away: {path}")
+            self._page({}, text("msg_taken", language).format(path=path))
             return
         name = form.get("name", "").strip()
         if name:
@@ -653,10 +751,10 @@ class Handler(BaseHTTPRequestHandler):
             entry = _entry(form, settings())
             if not entry:
                 """A model without a field is not a model: the page says so."""
-                self._page({}, f"nothing to save: the model '{name}' has no fields")
+                self._page({}, text("msg_no_model", language).format(name=name))
                 return
             path = write_model(name, entry)
-            self._page({}, f"saved: {path}")
+            self._page({}, text("msg_saved", language).format(path=path))
             return
         saved = settings()
         payload = _given(form)
@@ -665,7 +763,29 @@ class Handler(BaseHTTPRequestHandler):
             """A secret belongs to its vendor: the key of the previous vendor is taken away."""
             payload["api_key"] = ""
         path = write(payload)
-        self._page({}, f"saved: {path}")
+        self._page({}, text("msg_saved", language).format(path=path))
+
+    def _save_family(self, form: dict[str, str], language: str) -> str:
+        """One relation, written by the user: a new one, or one that is changed.
+
+        A vendor that is not one of the layer is not a vendor: the layer does
+        not guess.
+        """
+        prefix = form.get("family", "").strip()
+        vendor = form.get("family_provider", "").strip()
+        if not prefix:
+            return text("msg_no_family", language)
+        if vendor not in PROVIDERS:
+            return text("msg_no_vendor", language).format(vendor=vendor)
+        path = families.save(prefix, vendor)
+        return text("msg_family_saved", language).format(family=prefix, vendor=vendor, path=path)
+
+    def _delete_family(self, form: dict[str, str], language: str) -> str:
+        """One relation, taken away by the user."""
+        prefix = form.get("family", "").strip()
+        if not prefix:
+            return text("msg_no_take", language)
+        return text("msg_family_taken", language).format(family=prefix, path=families.delete(prefix))
 
     def _try_out(self, form: dict[str, str]) -> None:
         """The try-out of the model, on its own: the report of it, as text.
@@ -683,10 +803,10 @@ class Handler(BaseHTTPRequestHandler):
             resolved = effective_for(name, saved, _entry(form, saved)) if name else effective(current)
             report = test_connection(resolved)
             set_state(key, bool(report.get("ok")))
-            answer = report_text(report)
+            answer = report_text(report, self._language())
         except Exception as error:
             set_state(key, False)
-            answer = f"error: {safe_error(error, secret_of(current))}"
+            answer = text("msg_error", self._language()).format(error=safe_error(error, secret_of(current)))
         self._send(200, answer.encode(), "text/plain; charset=utf-8")
 
     def _try_out_row(self, form: dict[str, str]) -> None:
@@ -700,10 +820,10 @@ class Handler(BaseHTTPRequestHandler):
             resolved = effective_for(name, saved, entry) if name else effective(saved)
             report = test_connection(resolved)
             set_state(key, bool(report.get("ok")))
-            answer = report_text(report)
+            answer = report_text(report, self._language())
         except Exception as error:
             set_state(key, False)
-            answer = f"error: {safe_error(error, secret_of(saved))}"
+            answer = text("msg_error", self._language()).format(error=safe_error(error, secret_of(saved)))
         self._send(200, answer.encode(), "text/plain; charset=utf-8")
 
     def _form(self) -> dict[str, str]:
@@ -744,25 +864,33 @@ class Handler(BaseHTTPRequestHandler):
             return True
         return origin in (f"http://{host}", f"https://{host}")
 
-    def _page(self, form: dict[str, str], message: str) -> None:
+    def _page(self, form: dict[str, str], message: str, families_message: str = "") -> None:
         """The page: the form, filled in, with the key it uses."""
         load_env()
         """The keys of the models are in the environment of the user: the page finds them."""
+        language = self._language()
         current = _settings(form)
         provider, name = split(current.model_name)
         report = status(current)
+        words = {f"t_{key}": text(key, language) for key in TEXT}
         body = PAGE.safe_substitute(
+            lang=language,
             style=STYLE,
             path=html.escape(str(settings_path())),
             message=html.escape(message),
             problem=html.escape(config.problem()),
-            rows=_rows(current),
-            providers=_providers(provider, current),
+            rows=_rows(current, language),
+            providers=_providers(provider, current, language),
             model=html.escape(name),
             api_base=html.escape(current.api_base),
-            key=html.escape(key_text(report["model"])),
+            key=html.escape(key_text(report["model"], language)),
             aliases=html.escape(current.litellm_config),
             max_retries=html.escape(str(current.max_retries)),
+            families_rows=_families_rows(language),
+            families_path=html.escape(str(families.families_path())),
+            family_providers=_family_providers(),
+            families_message=html.escape(families_message),
+            **words,
         ).encode("utf-8")
         self._send(200, body)
 
