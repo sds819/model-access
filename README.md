@@ -142,9 +142,16 @@ source tree proves nothing about the wheel.
 
 `model-access` has a version of its own (`src/models_access/version.py`), it
 does not follow the version of the coding agent. Bump that file, then run the
-workflow `Release the model layer to PyPI` (`.github/workflows/release-models.yaml`).
-It publishes through OIDC: PyPI trusts this repository, no token is stored
-here.
+workflow `Release the model layer to PyPI` (`.github/workflows/release-models.yaml`)
+— by hand from its page, or with a tag:
+
+```bash
+git tag v0.9.0 && git push --tags
+```
+
+A tag says which version is released, and the build refuses a tag that the file
+does not agree with. It publishes through OIDC: PyPI trusts this repository, no
+token is stored here.
 
 ## The license
 
