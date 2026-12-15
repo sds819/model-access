@@ -12,6 +12,7 @@ import yaml
 
 from models_access.i18n import text
 from models_access.litellm_config import locate
+from models_access.prices import CHAT, mode_of
 from models_access.provider import env_var
 from models_access.settings import hint, key_of, key_source, key_text, provider_of, safe_error
 from models_access.yaml_file import yaml_error as _yaml_error
@@ -21,6 +22,14 @@ GREETING = "你好"
 
 BUDGET = 512
 """The tokens of a try-out: enough for a model that thinks to answer at all."""
+
+MODE_WORDS = {"embedding": "mode_embedding", "rerank": "mode_rerank"}
+"""What a model does, in the words of the layer."""
+
+
+def mode_text(mode: str, language: str = "en") -> str:
+    """What a model does, said in the language of the reader."""
+    return text(MODE_WORDS.get(mode, "mode_other"), language).format(mode=mode)
 
 
 def check_litellm_config(path: str, name: str = "") -> dict[str, Any]:
@@ -96,8 +105,10 @@ def test_connection(effective: dict, backend=None) -> dict[str, Any]:
     provider = effective.get("provider") or provider_of(name, base)
     key = key_of(effective)
     """The key of the environment counts too: the call below uses it."""
+    mode = mode_of(name)
     report: dict[str, Any] = {
         "ok": False,
+        "mode": mode,
         "query": GREETING,
         "resolved": {
             "model_name": name,
@@ -112,6 +123,10 @@ def test_connection(effective: dict, backend=None) -> dict[str, Any]:
         "file": check_litellm_config(effective.get("litellm_config", ""), effective.get("requested", "")),
     }
     """A wrong key should fail right away, not after ten tries."""
+    if mode != CHAT:
+        """A model that does not answer is not greeted: it has no answer to give."""
+        report["does_not_answer"] = mode
+        return report
     started = time.time()
     try:
         backend = backend or LiteLLMBackend(
@@ -151,6 +166,10 @@ def report_text(report: dict, language: str = "en") -> str:
         f"{text('api_key', language)}: {key_text(resolved, language)}",
         f"{text('query', language)}: {report.get('query') or GREETING}",
     ]
+    if report.get("does_not_answer"):
+        """The model is not greeted: it has no answer to give."""
+        lines.append(f"{text('does_not_answer', language)}: {mode_text(report['does_not_answer'], language)}")
+        return "\n".join(lines)
     if report.get("error"):
         lines.append(f"{text('error', language)}: {report['error']}")
         return "\n".join(lines)

@@ -139,6 +139,10 @@ TEXT = {
     "tools_ok": {"en": "the model calls the tools", "zh": "模型会调用工具"},
     "tools_not_checked": {"en": "not checked", "zh": "没有检查"},
     "no_answer": {"en": "(the model did not answer)", "zh": "（模型没有回答）"},
+    "does_not_answer": {"en": "the model does not answer", "zh": "模型不会回答"},
+    "mode_embedding": {"en": "it embeds the texts", "zh": "它把文本变成向量"},
+    "mode_rerank": {"en": "it ranks the documents", "zh": "它给文档排序"},
+    "mode_other": {"en": "it is a {mode} model", "zh": "它是一个 {mode} 模型"},
     "aliases_file": {"en": "aliases file", "zh": "别名文件"},
 }
 """The words of the page: every language the page is written in."""

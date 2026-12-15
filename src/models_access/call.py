@@ -2,12 +2,14 @@
 
 from typing import Any
 
-RESERVED = ("model", "messages", "tools", "stream", "stream_options")
+RESERVED = ("model", "messages", "tools", "stream", "stream_options", "input", "query", "documents")
 """The parameters of the call that the agent sets itself.
 
 The model and the messages are the ones of the agent, the tools are the ones
-of the session, and the stream is how the answer arrives. A user who sets one
-of them breaks the call in a way that only shows at runtime.
+of the session, and the stream is how the answer arrives. The texts of an
+embedding and the question and the documents of a reranking are the ones of
+the call that asks for them. A user who sets one of them breaks the call in a
+way that only shows at runtime.
 """
 
 

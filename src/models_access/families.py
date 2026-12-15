@@ -40,8 +40,19 @@ DEFAULT = {
     "mistral": "mistral",
     "command": "cohere",
     "sonar": "perplexity",
+    "text-embedding-": "openai",
+    "embed-": "cohere",
+    "rerank-v": "cohere",
+    "rerank-english": "cohere",
+    "rerank-multilingual": "cohere",
 }
-"""The relations that come with the layer: the family of a name says its vendor."""
+"""The relations that come with the layer: the family of a name says its vendor.
+
+The models that do not talk have families as well: the embeddings of OpenAI and
+the embeddings and the rerankings of Cohere. The family of a reranking is not
+one but three: Voyage has `rerank-2`, and a family of `rerank-` would send it
+to Cohere.
+"""
 
 
 def families_path() -> Path:

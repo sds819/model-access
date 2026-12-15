@@ -7,6 +7,7 @@ into the coding agent to say what a backend is.
 from collections.abc import Iterator
 from typing import Any, Protocol
 
+from models_access.embeddings import Embedding, Reranking
 from models_access.streaming import ModelEvent
 
 
@@ -19,6 +20,14 @@ class ModelBackend(Protocol):
 
     def query_stream(self, messages: list[dict], tools: list[dict] | None = None, **kwargs) -> Iterator[ModelEvent]:
         """Yield the answer as it arrives."""
+        ...
+
+    def embed(self, texts: list[str], **kwargs) -> Embedding:
+        """Return the vectors of the texts, one for every text."""
+        ...
+
+    def rerank(self, query: str, documents: list[str], **kwargs) -> Reranking:
+        """Return the documents of a reranking, the best first."""
         ...
 
     def get_template_vars(self) -> dict[str, Any]: ...

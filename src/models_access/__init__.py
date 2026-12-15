@@ -14,12 +14,14 @@ What it knows:
 - `settings`: the name, the address, the key and the parameters of a model.
 - `diagnose`: the state of the layer, for the users that took it alone.
 - `backends`: the call to the model, its retries and its cache control.
+- `embeddings`: the answers of the models that do not talk: the vectors, the ranks.
 - `streaming`: the events of an answer that arrives in pieces.
 - `gateway`: the bookkeeping of the calls of one model.
 """
 
 from models_access.backends import LiteLLMBackend, has_price, is_auth_error, priced_name
 from models_access.diagnose import status
+from models_access.embeddings import Embedding, Reranked, Reranking
 from models_access.env import load_env
 from models_access.exceptions import FormatError, InterruptAgentFlow
 from models_access.gateway import ModelGateway, is_context_overflow
@@ -60,6 +62,7 @@ from models_access.version import __version__
 __all__ = [
     "BASE_VARS",
     "FAMILIES",
+    "Embedding",
     "FormatError",
     "InterruptAgentFlow",
     "LiteLLMBackend",
@@ -68,6 +71,8 @@ __all__ = [
     "ModelGateway",
     "ModelSettings",
     "PROVIDERS",
+    "Reranked",
+    "Reranking",
     "__version__",
     "api_base_of",
     "config_home",

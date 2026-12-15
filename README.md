@@ -117,6 +117,12 @@ uv build src/models_access
 The defects that the audit of the layer found, and the state of the repair of
 each of them: `KNOWN_ISSUES.md`.
 
+## The models that do not talk
+
+The embedding models and the rerank models are called the same way as the
+others: the same key, the same address, the same retry. What is added, and why
+it is added the way it is: `EMBEDDING.md`, and `EMBEDDING.zh.md` in Chinese.
+
 ## The work on it
 
 The root `pyproject.toml` is the workspace: it installs the layer from the tree

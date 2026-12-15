@@ -11,8 +11,13 @@ import json
 from functools import cache
 from pathlib import Path
 
+from models_access.provider import split
+
 TABLE = "model_prices_and_context_window_backup.json"
 """The name of the file of the price table in the package of litellm."""
+
+CHAT = "chat"
+"""What a model does when the table of the prices does not say: it chats."""
 
 
 @cache
@@ -47,3 +52,22 @@ def known(model: str) -> bool:
     if model in prices:
         return True
     return "/" in model and model.split("/", 1)[1] in prices
+
+
+def mode_of(model: str) -> str:
+    """What a model does: it chats, it embeds, it reranks.
+
+    The table of the prices says it: every entry has a mode. A model that the
+    table does not know chats, because that is what the layer does with a model
+    it knows nothing about.
+    """
+    prices = table()
+    if prices is None:
+        return CHAT
+    """The name of the model, with the vendor of it taken away: the table knows
+    the model, not the vendor that carries it."""
+    entry = prices.get(split(model)[1])
+    if not isinstance(entry, dict):
+        return CHAT
+    mode = entry.get("mode")
+    return mode if isinstance(mode, str) and mode else CHAT

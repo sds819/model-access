@@ -121,3 +121,25 @@ def test_the_error_of_the_tools_does_not_show_the_key():
 
     assert report["tools"]["ok"] is False
     assert "sk-the-secret" not in report["tools"]["error"]
+
+
+def test_a_model_that_does_not_answer_is_not_greeted():
+    """An embedding model has no answer to give: it is not asked for one."""
+
+    class Refusing:
+        def query(self, messages, tools=None, **kwargs):
+            raise AssertionError("the model was called")
+
+    report = try_out({"model_name": "openai/text-embedding-3-small", "model_kwargs": {}}, backend=Refusing())
+
+    assert report["ok"] is False
+    assert report["does_not_answer"] == "embedding"
+    assert "the model does not answer: it embeds the texts" in report_text(report)
+
+
+def test_the_report_says_what_a_model_that_does_not_answer_does():
+    report = try_out({"model_name": "cohere/rerank-v3.5", "model_kwargs": {}})
+
+    assert "the model does not answer: it ranks the documents" in report_text(report)
+    assert "模型不会回答" in report_text(report, "zh")
+    """The report is in the language of the reader, as it is everywhere else."""

@@ -43,6 +43,7 @@ demand: importing this package does not pay for it.
 | `families` | the file of the families of the models, and the vendor of each one |
 | `i18n` | the words of the page, in the language the browser asks for |
 | `backends` | the call to the model, its retries and its cache control |
+| `embeddings` | the answers of the models that do not talk: the vectors, the ranks |
 | `call` | the parameters of a call, and the ones the caller keeps |
 | `streaming` | the events of an answer that arrives in pieces |
 | `gateway` | the bookkeeping of the calls of one model |
@@ -375,6 +376,59 @@ tokens.
 The parameters of the call belong to the caller of the model: `model`,
 `messages`, `tools`, `stream` and `stream_options` may not be put into
 `model_kwargs` — the package refuses them.
+
+## Call a model that does not talk
+
+The embedding models and the rerank models are called the same way: the same
+name, the same key, the same retry.
+
+```python
+from models_access import LiteLLMBackend
+
+backend = LiteLLMBackend("openai/text-embedding-3-small")
+vectors = backend.embed(["the layer", "the agent"])
+
+vectors.vectors  # one vector per text, in the order of the texts
+vectors.cost  # what the call cost
+vectors.tokens  # the tokens of the call
+
+backend = LiteLLMBackend("cohere/rerank-v3.5")
+ranking = backend.rerank("what is the layer?", ["a document", "another one"])
+
+ranking.results  # the documents, the best first
+ranking.results[0].index  # where the document was in the list that was given
+ranking.results[0].score  # what the provider says of it
+```
+
+`ModelGateway` fronts both calls and books what they cost:
+
+```python
+from models_access import LiteLLMBackend, ModelGateway
+
+gateway = ModelGateway(LiteLLMBackend("openai/text-embedding-3-small"))
+gateway.embed(["a text"])
+gateway.total_cost
+```
+
+What a model does is said by the table of the prices that comes with litellm:
+
+```python
+from models_access.prices import mode_of
+
+mode_of("text-embedding-3-small")  # "embedding"
+mode_of("rerank-v3.5")  # "rerank"
+mode_of("gpt-4o")  # "chat"
+```
+
+A model that is not in the table chats: that is what the layer does with a
+model it knows nothing about. The try-out of a model that does not answer says
+what it is instead of greeting it.
+
+The parameters of these calls belong to the caller as well: `input`, `query`
+and `documents` may not be put into `model_kwargs`.
+
+The whole story of these models is in `EMBEDDING.md` and `EMBEDDING.zh.md`, in
+the repository of the layer.
 
 ## Feed it your own settings
 

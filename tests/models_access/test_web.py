@@ -583,3 +583,19 @@ def test_the_key_of_the_table_is_in_the_language_of_the_browser(page):
     assert "sk-secret-value" not in body
     assert "已设置" in body
     assert "来自" in body
+
+
+def test_the_try_out_says_that_a_model_that_does_not_answer_does_not(page):
+    """A model that embeds is not greeted: the page says what it is."""
+    status, body = _post(f"{page}/test", {"model_name": "openai/text-embedding-3-small"})
+
+    assert status == 200
+    assert "the model does not answer" in body
+    assert states() == {"openai/text-embedding-3-small": False}
+
+
+def test_the_try_out_says_it_in_the_language_of_the_browser(page):
+    status, body = _post(f"{page}/test", {"model_name": "openai/text-embedding-3-small"}, language="zh-CN")
+
+    assert status == 200
+    assert "模型不会回答" in body

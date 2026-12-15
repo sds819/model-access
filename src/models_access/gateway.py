@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from typing import Any
 
+from models_access.embeddings import Embedding, Reranking
 from models_access.protocols import ModelBackend
 from models_access.streaming import ModelEvent, cache_tokens, message_from_events, usage_tokens
 
@@ -69,6 +70,22 @@ class ModelGateway:
     def complete(self, messages: list[dict], **kwargs) -> str:
         """Non-streaming convenience call, e.g. for summarization."""
         return self.query(messages, **kwargs).get("content", "")
+
+    def embed(self, texts: list[str], **kwargs) -> Embedding:
+        """The vectors of the texts, and what they cost."""
+        self.n_calls += 1
+        embedding = self.backend.embed(texts, **kwargs)
+        self.total_cost += embedding.cost
+        self.total_tokens_in += embedding.tokens
+        return embedding
+
+    def rerank(self, query: str, documents: list[str], **kwargs) -> Reranking:
+        """The documents, the best first, and what they cost."""
+        self.n_calls += 1
+        ranking = self.backend.rerank(query, documents, **kwargs)
+        self.total_cost += ranking.cost
+        self.total_tokens_in += ranking.tokens
+        return ranking
 
     def get_template_vars(self) -> dict[str, Any]:
         return self.backend.get_template_vars()

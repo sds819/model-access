@@ -7,6 +7,7 @@ from typing import Any
 
 from models_access.cache_control import CACHE_BREAKPOINT, MODES, set_cache_control
 from models_access.call import check_reserved
+from models_access.embeddings import Embedding, Reranked, Reranking
 from models_access.litellm import litellm_loaded, litellm_module
 from models_access.litellm_config import resolve as resolve_alias
 from models_access.prices import known as price_known
@@ -168,6 +169,51 @@ class LiteLLMBackend:
     def query(self, messages: list[dict], tools: list[dict] | None = None, **kwargs) -> dict:
         return message_from_events(self.query_stream(messages, tools=tools, **kwargs))
 
+    def embed(self, texts: list[str], **kwargs) -> Embedding:
+        """The vectors of the texts: one for every text, in the order of the texts.
+
+        The model is an embedding model: it does not answer, it weighs. The
+        texts are the ones of the caller, and the cost of the call travels
+        with the vectors.
+        """
+        response = self._call(litellm_module().embedding, input=list(texts), **self.model_kwargs | kwargs)
+        items = sorted(
+            getattr(response, "data", None) or [],
+            key=lambda item: int(self._field(item, "index") or 0),
+        )
+        vectors = []
+        for item in items:
+            vector = self._field(item, "embedding")
+            vectors.append([float(value) for value in vector] if isinstance(vector, list) else [])
+        usage = getattr(response, "usage", None)
+        tokens = int(self._field(usage, "prompt_tokens") or 0)
+        return Embedding(vectors=vectors, cost=self._cost(tokens), tokens=tokens)
+
+    def rerank(self, query: str, documents: list[str], **kwargs) -> Reranking:
+        """The documents, the best first: what a rerank model says of a question.
+
+        The order of the provider is kept: a reranker that says which document
+        is the best is saying more than one that says how good each one is.
+        """
+        response = self._call(
+            litellm_module().rerank,
+            query=query,
+            documents=list(documents),
+            **self.model_kwargs | kwargs,
+        )
+        results = []
+        for item in getattr(response, "results", None) or []:
+            document = self._field(item, "document")
+            results.append(
+                Reranked(
+                    index=int(self._field(item, "index") or 0),
+                    score=float(self._field(item, "relevance_score") or 0.0),
+                    document=str(self._field(document, "text") or ""),
+                )
+            )
+        tokens = self._rerank_tokens(response)
+        return Reranking(results=results, cost=self._cost(tokens), tokens=tokens)
+
     def query_stream(self, messages: list[dict], tools: list[dict] | None = None, **kwargs) -> Iterator[ModelEvent]:
         """The answer as it arrives: text, reasoning and tool call fragments."""
         prepared = set_cache_control(
@@ -186,11 +232,20 @@ class LiteLLMBackend:
         return {"model_name": self.model_name, **self.model_kwargs}
 
     def _open_stream(self, messages: list[dict], call_kwargs: dict):
+        return self._call(litellm_module().completion, messages=messages, **call_kwargs)
+
+    def _call(self, call, **kwargs):
+        """The call of the layer: the retry, and the errors that no retry fixes.
+
+        Every call of a model goes through here — the chat, the embedding and
+        the reranking — so that they all fail the same way and wait the same
+        way.
+        """
         litellm = litellm_module()
         for attempt in retry(logger=logger, abort_exceptions=self.abort_exceptions, attempts=self.max_retries):
             with attempt:
                 try:
-                    return litellm.completion(model=self.model_name, messages=messages, **call_kwargs)
+                    return call(model=self.model_name, **kwargs)
                 except litellm.exceptions.InternalServerError as e:
                     if is_auth_error(e):
                         """The key is wrong. Retrying only makes the user wait longer."""
@@ -259,6 +314,14 @@ class LiteLLMBackend:
         completion = int(self._field(usage, "completion_tokens") or 0)
         read, creation = cache_tokens(usage)
         """The tokens of the cache are told apart: they cost another price."""
+        return self._cost(prompt, completion, read, creation)
+
+    def _cost(self, prompt: int, completion: int = 0, read: int = 0, creation: int = 0) -> float:
+        """What the call costs, by the price of the model.
+
+        A model that has no price costs nothing: the cost of it is unknown,
+        not zero.
+        """
         try:
             prompt_cost, completion_cost = litellm_module().cost_calculator.cost_per_token(
                 model=self.model_name,
@@ -274,3 +337,9 @@ class LiteLLMBackend:
             self.priced = False
             _warn_about_the_price(self.model_name, str(e))
             return 0.0
+
+    def _rerank_tokens(self, response) -> int:
+        """The tokens of a reranking: the vendor says them in its own way."""
+        meta = getattr(response, "meta", None)
+        tokens = self._field(meta, "tokens") if meta is not None else None
+        return int(self._field(tokens, "input_tokens") or 0)
