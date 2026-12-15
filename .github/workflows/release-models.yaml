@@ -46,6 +46,11 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    # The output of the step is the output of the job only when the job says
+    # so: the publisher reads it, and it is what tells it to publish.
+    outputs:
+      publish: ${{ steps.request.outputs.publish }}
+      reason: ${{ steps.request.outputs.reason }}
 
     steps:
     - name: Checkout code
@@ -74,15 +79,17 @@ jobs:
         if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.build_only }}" = "true" ]; then
           echo "the request says: build only"
           echo "publish=false" >> "$GITHUB_OUTPUT"
+          echo "reason=build only" >> "$GITHUB_OUTPUT"
           exit 0
         fi
         if [ "${{ github.event_name }}" = "push" ]; then
           if [ ! -f .github/release.request ]; then
             echo "there is no request"
             echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "reason=there is no request" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          requested="$(tr -d '[:space:]' < .github/release.request)"
+          requested="$(grep -v '^#' .github/release.request | head -n 1 | tr -d '[:space:]')"
           if [ "$requested" != "$version" ]; then
             echo "the request says $requested, the layer says $version"
             exit 1
@@ -96,11 +103,13 @@ jobs:
         "; then
             echo "PyPI already has $version"
             echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "reason=PyPI already has $version" >> "$GITHUB_OUTPUT"
             exit 0
           fi
         fi
         echo "PyPI does not have $version yet"
         echo "publish=true" >> "$GITHUB_OUTPUT"
+        echo "reason=PyPI does not have $version yet" >> "$GITHUB_OUTPUT"
 
     - name: Install uv
       run: |
@@ -151,6 +160,7 @@ jobs:
         if-no-files-found: error
 
   publish:
+    name: publish (${{ needs.build.outputs.reason }})
     needs: build
     runs-on: ubuntu-latest
     permissions:
