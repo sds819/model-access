@@ -8,7 +8,10 @@
 - The coding agent is one of its consumers, not its owner. The dependency goes one
   way only: `coderagent` → `models_access`.
 - It has a version of its own (`src/models_access/version.py`) and its own release
-  (`.github/workflows/release-models.yaml`, by hand).
+  (`.github/workflows/release-models.yaml`): the page of the workflow runs it by
+  hand, and a request of the release (`.github/release.request`) runs it on the
+  branch. The run is on the branch and not on the tag, because the environment
+  of PyPI lets only a branch deploy into it.
 - Its wheel is checked in CI (`.github/workflows/package-models.yaml`): the wheel
   is built, installed in a clean environment, and the tests run against it.
 - It brings a command of its own (`model-access check`, `model-access web`): the
