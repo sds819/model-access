@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2025 Kilian A. Lieret and Carlos E. Jimenez
+Copyright (c) 2026 sailor
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,3 +19,8 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+Portions of this project are derived from mini-swe-agent (MIT). Its copyright
+notice and license text are in src/models_access/THIRD_PARTY_LICENSES/mini-swe-agent-LICENSE.

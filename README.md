@@ -159,3 +159,13 @@ here.
 ## The license
 
 MIT. See `LICENSE.md`.
+
+The layer descends from [mini-swe-agent](https://github.com/SWE-agent/mini-swe-agent),
+the minimal AI software engineering agent of the SWE-agent team, starting from the
+branch at https://github.com/sds819/mini-swe-agent. What came along with it is the
+exceptions of the flow, the cache control marks and the retries of the calls to a
+model, together with the `MSWEA_` environment variable names; the layer itself —
+the settings, the gateway, the backends, the streaming, the diagnostics and the
+page — was written for this project. Upstream is MIT-licensed and its copyright
+notice is retained in
+[src/models_access/THIRD_PARTY_LICENSES/mini-swe-agent-LICENSE](src/models_access/THIRD_PARTY_LICENSES/mini-swe-agent-LICENSE).
