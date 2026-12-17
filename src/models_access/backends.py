@@ -8,7 +8,7 @@ from typing import Any
 from models_access.cache_control import CACHE_BREAKPOINT, MODES, set_cache_control
 from models_access.call import check_reserved
 from models_access.embeddings import Embedding, Reranked, Reranking
-from models_access.litellm import litellm_loaded, litellm_module
+from models_access.litellm import cost_per_token, litellm_loaded, litellm_module
 from models_access.litellm_config import resolve as resolve_alias
 from models_access.prices import known as price_known
 from models_access.provider import normalize, provider_of
@@ -65,7 +65,7 @@ def _price_from_litellm(model: str) -> bool:
     if not litellm_loaded():
         return False
     try:
-        litellm_module().cost_calculator.cost_per_token(model=model, prompt_tokens=0, completion_tokens=0)
+        cost_per_token(model=model, prompt_tokens=0, completion_tokens=0)
         return True
     except Exception:
         return False
@@ -323,7 +323,7 @@ class LiteLLMBackend:
         not zero.
         """
         try:
-            prompt_cost, completion_cost = litellm_module().cost_calculator.cost_per_token(
+            prompt_cost, completion_cost = cost_per_token(
                 model=self.model_name,
                 prompt_tokens=prompt,
                 completion_tokens=completion,

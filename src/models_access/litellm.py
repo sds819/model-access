@@ -27,6 +27,18 @@ def litellm_module():
     return litellm
 
 
+def cost_per_token(**kwargs) -> tuple[float, float]:
+    """What the tokens of a call cost, by the price of the model.
+
+    The table of the prices lives in a module of its own: `litellm.cost_calculator`
+    is not an attribute of litellm any more.
+    """
+    litellm_module()
+    from litellm.cost_calculator import cost_per_token as calculate
+
+    return calculate(**kwargs)
+
+
 def litellm_loaded() -> bool:
     """Whether litellm is imported already.
 
