@@ -55,18 +55,19 @@ def test_the_page_offers_the_settings_of_the_model(page):
         assert f'name="{field}"' in body
 
 
-def test_the_page_is_filled_in_with_the_settings_that_are_written_down(page):
-    config.write({"provider": "openai", "model_name": "gpt-4o", "api_base": "https://api.openai.com/v1"})
+def test_the_page_comes_up_empty(page):
+    """The page configures a model of the registry: the form comes up empty."""
+    config.write({"model_name": "openai/gpt-4o", "api_base": "https://api.openai.com/v1"})
 
     body = _get(page)
 
-    assert 'value="gpt-4o"' in body
-    assert 'value="https://api.openai.com/v1"' in body
-    assert '<option value="openai" selected>' in body
+    assert 'value="gpt-4o"' not in body
+    assert 'value="https://api.openai.com/v1"' not in body
+    assert '<option value="" selected>' in body
 
 
 def test_the_key_never_leaves_the_server(page):
-    config.write({"model_name": "openai/gpt-4o", "api_key": "sk-secret-value"})
+    config.write_model("cheap", {"model_name": "deepseek/deepseek-chat", "api_key": "sk-secret-value"})
 
     body = _get(page)
 
@@ -100,13 +101,25 @@ def test_the_test_button_does_not_hold_the_page(page):
     assert 'fetch("test"' in body
 
 
-def test_saving_writes_the_settings_down(page):
-    status, body = _post(page, {"action": "save", "provider": "openai", "model_name": "gpt-4o", "max_retries": "5"})
+def test_saving_writes_the_model_down(page):
+    status, body = _post(
+        page,
+        {"action": "save", "name": "cheap", "provider": "openai", "model_name": "gpt-4o", "max_retries": "5"},
+    )
 
     assert status == 200
     assert "saved" in body
-    assert config.read()["model_name"] == "openai/gpt-4o"
-    assert config.read()["max_retries"] == 5
+    assert config.models()["cheap"]["model_name"] == "openai/gpt-4o"
+    assert config.models()["cheap"]["max_retries"] == 5
+
+
+def test_a_model_without_a_name_is_not_saved(page):
+    """A model of the registry has a name: without one there is nothing to write."""
+    status, body = _post(page, {"action": "save", "model_name": "gpt-4o"})
+
+    assert status == 200
+    assert "nothing to save" in body
+    assert config.read() == {}
 
 
 def test_an_empty_key_keeps_the_key_that_is_set(page):
@@ -146,7 +159,7 @@ def test_the_page_finds_the_key_of_the_user(page, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     model_home().mkdir(parents=True, exist_ok=True)
     (model_home() / ".env").write_text("ANTHROPIC_API_KEY=sk-the-key\n", encoding="utf-8")
-    config.write({"model_name": "anthropic/claude-sonnet-4"})
+    config.write_model("cheap", {"model_name": "anthropic/claude-sonnet-4"})
 
     body = _get(page)
 
@@ -169,10 +182,10 @@ def test_the_page_carries_the_token_that_proves_it(page):
 
 def test_a_request_of_the_page_is_accepted_wherever_the_page_is_shown(page):
     """A window that has no origin of its own is still the page of the user."""
-    status, _ = _post(page, {"action": "save", "model_name": "gpt-4o", "token": web.TOKEN}, origin="null")
+    status, _ = _post(page, {"action": "save", "name": "cheap", "model_name": "gpt-4o", "token": web.TOKEN}, origin="null")
 
     assert status == 200
-    assert config.read()["model_name"] == "gpt-4o"
+    assert config.models()["cheap"]["model_name"] == "gpt-4o"
 
 
 def test_a_request_with_a_token_that_is_not_the_page_is_refused(page):
@@ -262,16 +275,23 @@ def test_the_page_offers_the_name_of_a_model_of_the_registry(page):
     assert 'name="name"' in body
 
 
-def test_the_table_shows_every_model_of_the_layer(page):
-    config.write({"model_name": "openai/gpt-4o"})
+def test_the_table_shows_every_model_of_the_registry(page):
     config.write_model("cheap", {"model_name": "deepseek/deepseek-chat", "api_base": "https://api.deepseek.com"})
 
     body = _get(page)
 
     assert '<table class="models">' in body
-    assert "openai/gpt-4o" in body
     assert "cheap" in body
     assert "https://api.deepseek.com" in body
+
+
+def test_the_model_of_the_session_is_not_in_the_table(page):
+    """The page is a page of configuration: the model that is used is the business of the caller."""
+    config.write({"model_name": "openai/gpt-4o"})
+
+    body = _get(page)
+
+    assert "openai/gpt-4o" not in body
 
 
 def test_a_model_of_the_registry_is_written_down(page):
@@ -395,13 +415,13 @@ def test_the_mode_of_the_session_is_not_the_mode_of_another_model(page):
     """The session keeps the mode it has: the mode of another model is not its mode."""
 
 
-def test_the_mode_of_the_session_is_taken_away_when_the_user_says_so(page):
-    config.write({"model_name": "openai/gpt-4o", "mode": "chat"})
+def test_the_mode_of_a_model_of_the_registry_is_taken_away_when_the_user_says_so(page):
+    config.write_model("cheap", {"model_name": "openai/gpt-4o", "mode": "chat"})
 
-    _post(page, {"action": "save", "model_name": "gpt-4o", "mode": ""})
+    _post(page, {"action": "save", "name": "cheap", "model_name": "openai/gpt-4o", "mode": ""})
 
-    assert "mode" not in config.read()
-    """The user says that the layer decides again what the model of the session does."""
+    assert "mode" not in config.models()["cheap"]
+    """The user says that the layer decides again what the model does."""
 
 
 def test_the_page_sends_a_mode_only_when_the_user_chose_one(page):
@@ -424,11 +444,12 @@ def test_the_page_leaves_the_mode_to_the_user(page):
 
 
 def test_the_page_shows_the_mode_that_is_written_down(page):
-    config.write({"model_name": "openai/qwen3.7-text-embedding-flash", "mode": "embedding"})
+    """The mode of a model of the registry is in its row: the form takes it from there."""
+    config.write_model("cheap", {"model_name": "openai/qwen3.7-text-embedding-flash", "mode": "embedding"})
 
     body = _get(page)
 
-    assert '<option value="embedding" selected>' in body
+    assert 'data-mode="embedding"' in body
 
 
 def test_the_page_offers_the_retries_of_the_layer(page):
@@ -572,20 +593,14 @@ def test_the_page_has_no_row_of_cc_switch_when_it_is_not_installed(page):
     assert "cc-switch:" not in body
 
 
-def test_the_page_has_no_row_of_the_session_when_nothing_is_written_down(page):
-    """The page is a page of configuration: a model that is not configured is no model."""
+def test_the_page_has_no_row_of_the_session(page):
+    """The page is a page of configuration: the model that is used is the business of the caller."""
+    config.write({"model_name": "openai/gpt-4o"})
+
     body = _get(page)
 
     assert 'data-name=""' not in body
-
-
-def test_the_page_shows_the_row_of_the_session_when_a_model_is_written_down(page):
-    config.write({"model_name": "anthropic/MiniMax-M2.7"})
-
-    body = _get(page)
-
-    assert 'data-name=""' in body
-    assert "anthropic/MiniMax-M2.7" in body
+    assert "openai/gpt-4o" not in body
 
 
 def test_the_try_out_of_a_row_of_cc_switch_goes_to_the_relay_it_has_selected(page, cc_switch):
@@ -607,10 +622,10 @@ def test_the_answer_of_the_test_has_a_window_of_its_own(page):
 
 def test_the_state_of_a_model_is_shown_in_the_table(page):
     """A model that answered is green, one that did not is red, one nobody tried is gray."""
-    config.write({"model_name": "openai/gpt-4o"})
     config.write_model("cheap", {"model_name": "deepseek/deepseek-chat"})
+    config.write_model("other", {"model_name": "deepseek/deepseek-reasoner"})
     set_state("cheap", True)
-    set_state("openai/gpt-4o", False)
+    set_state("other", False)
 
     body = _get(page)
 
@@ -682,16 +697,6 @@ def test_the_key_of_the_session_is_kept_when_the_model_stays_of_its_vendor():
     assert current.api_key == "sk-openai-secret"
 
 
-def test_the_key_of_the_session_is_taken_away_when_the_model_changes_vendor(page):
-    """The key of the session was the key of its vendor: it does not follow the model."""
-    config.write({"model_name": "openai/gpt-4o", "api_key": "sk-openai-secret"})
-
-    status, _ = _post(page, {"action": "save", "provider": "deepseek", "model_name": "deepseek-chat"})
-
-    assert status == 200
-    assert "api_key" not in config.read()
-
-
 def test_the_key_of_a_model_of_the_registry_is_taken_away_when_the_vendor_changes(page):
     config.write_model("cheap", {"model_name": "openai/gpt-4o", "api_key": "sk-openai-secret"})
 
@@ -702,11 +707,14 @@ def test_the_key_of_a_model_of_the_registry_is_taken_away_when_the_vendor_change
 
 def test_the_key_that_is_written_is_kept_when_the_vendor_changes(page):
     """A key that the user writes is the key of the new vendor."""
-    config.write({"model_name": "openai/gpt-4o", "api_key": "sk-openai-secret"})
+    config.write_model("cheap", {"model_name": "openai/gpt-4o", "api_key": "sk-openai-secret"})
 
-    _post(page, {"action": "save", "provider": "deepseek", "model_name": "deepseek-chat", "api_key": "sk-deepseek"})
+    _post(
+        page,
+        {"action": "save", "name": "cheap", "provider": "deepseek", "model_name": "deepseek-chat", "api_key": "sk-deepseek"},
+    )
 
-    assert config.read()["api_key"] == "sk-deepseek"
+    assert config.models()["cheap"]["api_key"] == "sk-deepseek"
 
 
 def test_a_machine_of_the_network_may_not_write_to_the_page(page):
@@ -832,11 +840,11 @@ def test_a_browser_that_asks_for_neither_gets_english(page):
 
 
 def test_the_message_of_the_page_is_in_the_language_of_the_browser(page):
-    status, body = _post(page, {"action": "save", "model_name": "gpt-4o"}, language="zh-CN")
+    status, body = _post(page, {"action": "save", "name": "cheap", "model_name": "gpt-4o"}, language="zh-CN")
 
     assert status == 200
     assert "已保存" in body
-    assert config.read()["model_name"] == "gpt-4o"
+    assert config.models()["cheap"]["model_name"] == "gpt-4o"
 
 
 def test_the_message_of_the_relations_is_in_the_language_of_the_browser(page):

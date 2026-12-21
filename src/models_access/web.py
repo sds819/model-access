@@ -7,8 +7,9 @@ password, and the report only says whether there is one and where it comes
 from.
 
 The layer knows more than one model: the page shows a table of them, and the
-form below it changes one of them. The model of the session is the first row
-of the table; the other rows are the models of the registry.
+form below it changes one of them. The table holds the models of the registry
+and the models that cc-switch has selected; the model that is used when the
+caller names none is the business of the caller, and the page does not show it.
 
 The page looks like the settings page of the coding agent: the same glass over
 a soft background, the same fields, the same words.
@@ -26,8 +27,8 @@ from urllib.parse import parse_qs
 
 from models_access import config, families
 from models_access.check import report_text, test_connection
-from models_access.config import delete_model, settings, settings_path, write, write_model
-from models_access.diagnose import Settings, effective, status, view
+from models_access.config import delete_model, settings, settings_path, write_model
+from models_access.diagnose import Settings, effective, view
 from models_access.env import load_env
 from models_access.i18n import TEXT, language_of, text
 from models_access.prices import MODES
@@ -539,20 +540,6 @@ def _retries(given: object) -> str:
     return str(given)
 
 
-def _written_mode(current: Settings, form: dict[str, str]) -> str:
-    """The mode that is written down for the model of the form.
-
-    A model of the registry has a mode of its own; the model of the session has
-    the mode of the session. A model that says nothing has no mode: the layer
-    decides what it does, and the user may say it in the form.
-    """
-    name = form.get("name", "").strip()
-    if name:
-        entry = (current.models or {}).get(name) or {}
-        return str(entry.get("mode") or "").strip()
-    return str(current.mode or "").strip()
-
-
 def _family_providers() -> str:
     """The vendors a family may belong to: the ones of the layer."""
     return "".join(f'<option value="{name}">{name}</option>' for name in sorted(PROVIDERS))
@@ -684,56 +671,18 @@ def _switched_entry(name: str) -> dict[str, str]:
     return {}
 
 
-def _configured(current: Settings) -> bool:
-    """Whether the layer has a model of the session that is written down.
-
-    The page is a page of configuration: a session model that is not written
-    down is no model at all, and the table has nothing to say of it.
-    """
-    return bool(
-        str(current.model_name or "").strip()
-        or str(current.api_base or "").strip()
-        or str(current.api_key or "").strip()
-    )
-
-
 def _rows(current: Settings, language: str) -> str:
-    """The table of the models: the model of the session first, then the ones of the registry.
+    """The table of the models: the models of the registry, and the ones of cc-switch.
 
-    The row of the session comes only when the session has a model that is
-    written down: the page is a page of configuration, and a model that is not
-    configured is no model. A row of the registry carries the fields of its
+    The model of the session is not in the table: the page is a page of
+    configuration, and the model that is used when the caller names none is the
+    business of the caller. A row of the registry carries the fields of its
     entry: what is written down, not what it inherits, so that saving it does
     not write more than the user wrote. The rows of cc-switch carry what it
     has selected: they are read only.
     """
-    provider, name = split(current.model_name)
-    session = view(current.model_name, effective(current), "session")
     known = states()
     rows = []
-    if _configured(current):
-        label = str(current.model_name or "") or str(session.get("model_name") or "")
-        rows.append(
-            _row(
-                {
-                    "name": "",
-                    "label": label,
-                    "shown": label,
-                    "model": name,
-                    "provider": provider,
-                    "base": current.api_base,
-                    "address": str(session.get("api_base") or ""),
-                    "aliases": current.litellm_config,
-                    "retries": str(current.max_retries),
-                    "mode": current.mode,
-                    "key": key_text(session, language),
-                    "key_short": key_hint_text(session, language),
-                    "state": known.get(current.model_name),
-                    "state_key": current.model_name,
-                },
-                language,
-            )
-        )
     rows += [_switcher_row(entry, language) for entry in switched_entries()]
     for entry_name in sorted(current.models or {}):
         entry = current.models[entry_name] or {}
@@ -761,16 +710,6 @@ def _rows(current: Settings, language: str) -> str:
             )
         )
     return "".join(rows)
-
-
-def _given(form: dict[str, str]) -> dict[str, str]:
-    """The fields of the form that say something.
-
-    An empty field is not a value: the setting that is written down stays.
-    The page never takes a setting away with an empty field — the file of the
-    settings is where a setting is taken away.
-    """
-    return {key: value for key, value in form.items() if str(value).strip()}
 
 
 def _model_of(form: dict[str, str], saved: Settings) -> str:
@@ -951,39 +890,29 @@ class Handler(BaseHTTPRequestHandler):
             return
         name = form.get("name", "").strip()
         source = form.get("old_name", "").strip()
-        if name:
-            """A name in the registry: the model is one of the models of the layer."""
-            entry = _entry(form, settings(), source)
-            if not entry:
-                """A model without a field is not a model: the page says so."""
-                self._page({}, text("msg_no_model", language).format(name=name))
-                return
-            path = write_model(name, entry)
-            if source and source != name:
-                """The model was renamed: the name it had is taken away.
+        if not name:
+            """A model of the registry has a name: without one there is nothing to write.
 
-                The registry holds the configuration of the models; the name of
-                a model is the label of it, and a label that is changed is
-                changed — not copied under a second name.
-                """
-                delete_model(source)
-            self._page({}, text("msg_saved", language).format(path=path))
-            return
-        saved = settings()
-        payload = _given(form)
-        payload.pop("old_name", None)
-        """The name a model had is not a setting of the model of the session."""
-        if "mode" in form:
-            """The user chose a mode for the model of the session: it is written down.
-
-            An empty mode is a choice too: the layer decides again what the model does.
+            The page writes the models of the registry. The model that is used when
+            the caller names none is the business of the caller, and the file of
+            the settings is where it is written.
             """
-            payload["mode"] = form["mode"].strip()
-        base = form.get("api_base", "").strip() or saved.api_base
-        if "api_key" not in payload and _another_vendor(_model_of(form, saved), base, saved):
-            """A secret belongs to its vendor: the key of the previous vendor is taken away."""
-            payload["api_key"] = ""
-        path = write(payload)
+            self._page({}, text("msg_no_name", language))
+            return
+        entry = _entry(form, settings(), source)
+        if not entry:
+            """A model without a field is not a model: the page says so."""
+            self._page({}, text("msg_no_model", language).format(name=name))
+            return
+        path = write_model(name, entry)
+        if source and source != name:
+            """The model was renamed: the name it had is taken away.
+
+            The registry holds the configuration of the models; the name of a
+            model is the label of it, and a label that is changed is changed —
+            not copied under a second name.
+            """
+            delete_model(source)
         self._page({}, text("msg_saved", language).format(path=path))
 
     def _save_family(self, form: dict[str, str], language: str) -> str:
@@ -1018,6 +947,14 @@ class Handler(BaseHTTPRequestHandler):
         load_env()
         saved = settings()
         name = form.get("name", "").strip()
+        if not name and not form.get("model_name", "").strip():
+            """The form has no model: there is nothing to try out.
+
+            The model that is used when the caller names none is not the model
+            of this page: the page is about the models that are configured.
+            """
+            self._send(200, text("msg_no_test", self._language()).encode(), "text/plain; charset=utf-8")
+            return
         current = _settings(form)
         key = name or current.model_name
         try:
@@ -1120,13 +1057,11 @@ class Handler(BaseHTTPRequestHandler):
         return origin in (f"http://{host}", f"https://{host}")
 
     def _page(self, form: dict[str, str], message: str, families_message: str = "") -> None:
-        """The page: the form, filled in, with the key it uses."""
+        """The page: the form, empty, with the models that are configured."""
         load_env()
         """The keys of the models are in the environment of the user: the page finds them."""
         language = self._language()
         current = _settings(form)
-        provider, name = split(current.model_name)
-        report = status(current)
         words = {f"t_{key}": text(key, language) for key in TEXT}
         body = PAGE.safe_substitute(
             lang=language,
@@ -1136,15 +1071,15 @@ class Handler(BaseHTTPRequestHandler):
             message=html.escape(message),
             problem=html.escape(config.problem()),
             rows=_rows(current, language),
-            providers=_providers(provider, current, language),
-            modes=_modes(_written_mode(current, form), language),
-            mode_written=_written_mode(current, form),
+            providers=_providers("", current, language),
+            modes=_modes("", language),
+            mode_written="",
             default_retries=str(DEFAULT_RETRIES),
-            model=html.escape(name),
-            api_base=html.escape(current.api_base),
-            key=html.escape(key_text(report["model"], language)),
-            aliases=html.escape(current.litellm_config),
-            max_retries=html.escape(str(current.max_retries)),
+            model="",
+            api_base="",
+            key=html.escape(text("not_set", language)),
+            aliases="",
+            max_retries=str(DEFAULT_RETRIES),
             families_rows=_families_rows(language),
             families_path=html.escape(str(families.families_path())),
             family_providers=_family_providers(),

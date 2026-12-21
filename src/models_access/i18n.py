@@ -38,8 +38,8 @@ TEXT = {
     "label_registry": {"en": "Name in the registry", "zh": "注册表里的名字"},
     "placeholder_registry": {"en": "the name the routing uses", "zh": "路由用的名字"},
     "hint_registry": {
-        "en": "the name of a model of the registry. An empty name is the model of the session.",
-        "zh": "注册表里一个模型的名字。空名字是会话的模型。",
+        "en": "the name of a model of the registry. A name that is not written down yet is a new model.",
+        "zh": "注册表里一个模型的名字。还没有写下来的名字是注册表里的新模型。",
     },
     "label_provider": {"en": "Provider", "zh": "厂商"},
     "hint_provider": {
@@ -123,6 +123,14 @@ TEXT = {
     "msg_no_model": {
         "en": "nothing to save: the model '{name}' has no fields",
         "zh": "没有保存：模型「{name}」没有字段",
+    },
+    "msg_no_name": {
+        "en": "nothing to save: the model has no name in the registry",
+        "zh": "没有保存：模型在注册表里没有名字",
+    },
+    "msg_no_test": {
+        "en": "nothing to try out: the form has no model",
+        "zh": "没有试跑：表单里没有模型",
     },
     "msg_no_take": {"en": "nothing to take away: the family has no name", "zh": "没有删除：家族没有名字"},
     "msg_no_vendor": {

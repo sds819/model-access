@@ -79,13 +79,14 @@ proof that a request comes from the page of the user and not from a page of
 another site. A browser that shows the page in a window of its own — a window
 that has no origin to say — is still the page of the user.
 
-The page shows a table of the models the layer knows — the model of the session
-first, when the layer has one that is written down, then the models of the
-registry — with a form below it. The fields of the form are the name in the
-registry, the provider, the model name, the mode, the API base, the API key, the
-number of retries and the file of the aliases. The mode is the user's to say —
-it chats, it embeds, or it reranks — and the layer decides when nothing is
-said. The retries come up with the three of the layer.
+The page shows a table of the models that are configured — the models of the
+registry, and the models that cc-switch has selected — with a form below it.
+The form comes up empty: it is for a model that is not written down yet, or
+for the model of a row the user has chosen to change. The fields of the form
+are the name in the registry, the provider, the model name, the mode, the API
+base, the API key, the number of retries and the file of the aliases. The mode
+is the user's to say — it chats, it embeds, or it reranks — and the layer
+decides when nothing is said. The retries come up with the three of the layer.
 **Save** writes the model down, **Test** tries it out and writes nothing but
 the state, **Add** empties the form for a new model, **Edit** fills it with a
 row, **Delete** takes a model away. A name that is changed renames the model:
@@ -112,7 +113,8 @@ system.
 ## The settings
 
 The settings of a model live in `~/.model-access/settings.yaml`. The layer
-owns that file and its page (`model-access web`) writes it.
+owns that file, and its page (`model-access web`) writes the models of the
+registry into it.
 
 ## The layout of this repository
 

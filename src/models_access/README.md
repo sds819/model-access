@@ -140,14 +140,15 @@ are accepted.
 
 ### What the page shows
 
-A table of the models the layer knows, and a form below it.
+A table of the models that are configured, and a form below it.
 
-The first row is **the model of the session**: the model that is used when the
-caller names none. It comes only when the layer has a model of the session that
-is written down: the page is a page of configuration, and a model that is not
-configured is no model. The other rows are the models of the registry. Every
-row shows the name, the model it stands for, the address, the key and the
-**state**.
+The rows are the models of the registry: every row shows the name, the model it
+stands for, the address, the key and the **state**.
+
+The model that is used when the caller names none is not in the table: the page
+is a page of configuration, and which model is active is the business of the
+caller that asks for it. That model is configured in the file of the settings,
+and the page does not write it.
 
 The state is the answer of the last try-out of that model: green ✔ when it
 answered, red × when it did not, gray - when nobody tried it out. The states
@@ -171,7 +172,7 @@ Every model is configured by the form below the table. The fields:
 
 | field | what it means |
 |---|---|
-| **Name in the registry** | the name the routing uses. An empty name means the model of the session. A name that is not written down yet is a new model of the registry. A name that is changed renames the model: the name it had is taken away. |
+| **Name in the registry** | the name the routing uses. A name that is not written down yet is a new model of the registry. A name that is changed renames the model: the name it had is taken away. |
 | **Provider** | the vendor of the model. The backend puts it in front of the name: `openai` + `gpt-4o` is `openai/gpt-4o`. |
 | **Model name** | the name of the model on its own, without the provider. A name that is in the file of the aliases keeps its own name, aliases do not carry a provider. |
 | **API base** | the address of the endpoint: `https://api.deepseek.com`, or a relay of your own. |
@@ -180,15 +181,18 @@ Every model is configured by the form below the table. The fields:
 | **Max retries** | how many times a call is tried. The field comes up with 3, the default of the layer. |
 | **Aliases** | the file of the aliases of litellm: a file that names models that are not the ones of the vendor. |
 
+The form comes up empty: the page is about a model that is not written down
+yet, or about the model of a row the user has chosen to change.
+
 The buttons:
 
 | button | what it does |
 |---|---|
-| **Save** | writes the model down, in `~/.model-access/settings.yaml`. Nothing else is touched: a setting that is not in the form keeps its value. |
-| **Test** | tries the model out, with the settings of the form. It writes no setting, but it does write the state of the model. |
+| **Save** | writes the model down, in `~/.model-access/settings.yaml`, under the name in the registry. Nothing else is touched: a setting that is not in the form keeps its value. A model without a name is not written: the page says that there is nothing to save. |
+| **Test** | tries the model of the form out. It writes no setting, but it does write the state of the model. |
 | **Add** | empties the form, so that a new model can be written in it. The retries come up with the three of the layer, and the mode comes up with what the layer decides. |
 | **Edit** | fills the form with that row, so that a model can be changed. The name the model had comes with it, so that a name that is changed renames the model instead of copying it. |
-| **Delete** | takes a model of the registry away. The model of the session cannot be deleted. |
+| **Delete** | takes a model of the registry away. The rows of cc-switch cannot be deleted: the layer does not write the files of cc-switch. |
 | **Family relations** | opens a window with the relations of the families: the beginning of the name of a model says its vendor. A relation may be written, changed or taken away there, and the relations that come with the layer may be brought in — nothing is taken away. |
 
 A try-out is a real talk: the layer says **你好** to the model, and the answer
@@ -202,7 +206,7 @@ form:
 
 ```yaml
 # ~/.model-access/settings.yaml
-model_name: anthropic/MiniMax-M2.7
+model_name: anthropic/MiniMax-M2.7   # the model that is used when the caller names none
 api_base: https://api.nengpa.com/anthropic
 api_key: sk-xxx
 reasoning_effort: high   # minimal | low | medium | high
@@ -210,6 +214,11 @@ verbosity: medium        # low | medium | high
 max_retries: 3
 litellm_config: ~/aliases.yaml
 set_cache_control: default_end
+models:                  # the models of the registry: what the page writes
+  cheap:
+    model_name: deepseek/deepseek-chat
+    api_base: https://api.deepseek.com
+    mode: chat
 ```
 
 A file that is not valid YAML is not a file: the layer reads it as empty and
