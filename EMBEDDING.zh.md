@@ -145,18 +145,27 @@ gateway.total_tokens_in  # 这次调用的 token
 
 `rerank()` 走的是 litellm，而 litellm 认得几个有重排的厂商：cohere、voyage、
 jina、together，还有它自己名单上的其他厂商。一个说 OpenAI 协议的中转站不在其中：
-litellm 会回答 `Unsupported provider: openai`，而层不会绕开 litellm 去直接调用
-中转站。
+litellm 会回答 `Unsupported provider: openai`。
 
-有自己重排的网关把它放在自己的路由上，不在 OpenAI 协议里：比如千问的网关在
-`/api/v1/services/rerank/text-rerank/text-rerank` 上回答重排，用的是 DashScope
-的请求体，不是 OpenAI 协议的请求体。调用那条路由是另一件工作，还没有做：这样的
-网关上的重排现在还不行。
+DashScope 这一家的网关把自己的重排放在自己的另一张脸上：说 OpenAI 协议的那张脸
+管聊天和嵌入，重排的那张脸管重排。层认得这两张脸，于是把这一家的重排送到有它
+的那张脸上：
+
+| 模型的地址 | 重排的地址 |
+|---|---|
+| `https://gateway.example.com/compatible-mode/v1` | `https://gateway.example.com/compatible-api/v1` |
+
+这个重排的厂商是名字的家族说的那个：`qwen3-rerank` 的家族说的是 DashScope，不管
+名字前面的前缀说什么。前缀说的是中转站的协议，家族说的是模型自己的厂商。
+
+网关上的重排和其他调用一样走 litellm：同样的密钥，同样的重试，同样的花费。别的
+地方的重排就留在原处：cohere 的重排还是去 cohere，还是去用户写的那个地址。
 
 ## 测试
 
 - `embed()` 每段文本返回一个向量，顺序就是文本的顺序，还有这次调用的花费。
 - `rerank()` 返回厂商的文档，最好的在前，每个文档带着它的序号和分数。
+- DashScope 这一家的网关上的重排去有它的那张脸，其他厂商的重排留在原处。
 - 用的是厂商的密钥，不是另一个厂商的。
 - 调用者的参数被拒绝：`input`、`query`、`documents`。
 - 层的重试就是聊天的重试：重试也修不好的错误一次给出。

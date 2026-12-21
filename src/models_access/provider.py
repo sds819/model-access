@@ -89,6 +89,15 @@ def _family_of(model: str) -> str:
     return ""
 
 
+def family_of(name: str) -> str:
+    """The vendor that the family of the name says, whatever the prefix says.
+
+    The prefix of a name says the protocol of a relay; the family says the
+    vendor of the model itself.
+    """
+    return _family_of(split(name)[1])
+
+
 def _vendor_of(api_base: str) -> str:
     """The vendor whose own endpoint the address is.
 

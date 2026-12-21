@@ -7,11 +7,13 @@ from typing import Any
 
 from models_access.cache_control import CACHE_BREAKPOINT, MODES, set_cache_control
 from models_access.call import check_reserved
+from models_access.dashscope import VENDOR as DASHSCOPE
+from models_access.dashscope import rerank_face
 from models_access.embeddings import Embedding, Reranked, Reranking
 from models_access.litellm import cost_per_token, litellm_loaded, litellm_module
 from models_access.litellm_config import resolve as resolve_alias
 from models_access.prices import known as price_known
-from models_access.provider import normalize, provider_of
+from models_access.provider import family_of, normalize, provider_of, split
 from models_access.reasoning import translate
 from models_access.retry import retry
 from models_access.streaming import ModelEvent, ToolCallAccumulator, cache_tokens, message_from_events
@@ -195,11 +197,17 @@ class LiteLLMBackend:
         The order of the provider is kept: a reranker that says which document
         is the best is saying more than one that says how good each one is.
         """
+        name, base = self._rerank_target()
+        call_kwargs = self.model_kwargs | kwargs
+        if base:
+            """The gateway has a rerank on a face of its own: the OpenAI protocol has none."""
+            call_kwargs["api_base"] = base
         response = self._call(
             litellm_module().rerank,
+            model=name,
             query=query,
             documents=list(documents),
-            **self.model_kwargs | kwargs,
+            **call_kwargs,
         )
         results = []
         for item in getattr(response, "results", None) or []:
@@ -213,6 +221,20 @@ class LiteLLMBackend:
             )
         tokens = self._rerank_tokens(response)
         return Reranking(results=results, cost=self._cost(tokens), tokens=tokens)
+
+    def _rerank_target(self) -> tuple[str, str]:
+        """The name and the address of a rerank that is not in the OpenAI protocol.
+
+        A gateway of the DashScope family has a rerank on a face of its own, and
+        the vendor of that rerank is the one the family of the name says: the
+        family of `qwen3-rerank` says DashScope, whatever the prefix of the name
+        says. A rerank that is somewhere else is left where it is.
+        """
+        base = rerank_face(str(self.model_kwargs.get("api_base") or ""))
+        vendor = family_of(self.model_name)
+        if not base or vendor != DASHSCOPE:
+            return "", ""
+        return f"{vendor}/{split(self.model_name)[1]}", base
 
     def query_stream(self, messages: list[dict], tools: list[dict] | None = None, **kwargs) -> Iterator[ModelEvent]:
         """The answer as it arrives: text, reasoning and tool call fragments."""
@@ -234,7 +256,7 @@ class LiteLLMBackend:
     def _open_stream(self, messages: list[dict], call_kwargs: dict):
         return self._call(litellm_module().completion, messages=messages, **call_kwargs)
 
-    def _call(self, call, **kwargs):
+    def _call(self, call, model: str = "", **kwargs):
         """The call of the layer: the retry, and the errors that no retry fixes.
 
         Every call of a model goes through here — the chat, the embedding and
@@ -245,7 +267,7 @@ class LiteLLMBackend:
         for attempt in retry(logger=logger, abort_exceptions=self.abort_exceptions, attempts=self.max_retries):
             with attempt:
                 try:
-                    return call(model=self.model_name, **kwargs)
+                    return call(model=model or self.model_name, **kwargs)
                 except litellm.exceptions.InternalServerError as e:
                     if is_auth_error(e):
                         """The key is wrong. Retrying only makes the user wait longer."""

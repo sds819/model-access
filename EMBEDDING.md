@@ -167,14 +167,26 @@ falls on it.
 `rerank()` goes through litellm, and litellm knows a few providers of a
 rerank: cohere, voyage, jina, together, and the others of its own list. A
 relay that speaks the OpenAI protocol is not one of them: litellm answers
-`Unsupported provider: openai`, and the layer does not call the relay by
-another way.
+`Unsupported provider: openai`.
 
-A gateway that has a rerank of its own serves it on its own route, outside of
-the OpenAI protocol: the gateway of Qwen, for one, answers a rerank on
-`/api/v1/services/rerank/text-rerank/text-rerank`, with the body of DashScope
-and not the body of the OpenAI protocol. Calling that route is work of its
-own, and it is not done yet: the rerank of such a gateway does not work.
+A gateway of the DashScope family has a rerank of its own, on a face of its
+own: the face that speaks the OpenAI protocol is for the chat and for the
+embeddings, and the face of the rerank is for the rerank. The layer knows the
+two faces, and it sends the rerank of that family to the face that has it:
+
+| the address of the model | the address of the rerank |
+|---|---|
+| `https://gateway.example.com/compatible-mode/v1` | `https://gateway.example.com/compatible-api/v1` |
+
+The vendor of that rerank is the one the family of the name says: the family
+of `qwen3-rerank` says DashScope, whatever the prefix of the name says. The
+prefix says the protocol of a relay; the family says the vendor of the model
+itself.
+
+The rerank of a gateway goes through litellm like every other call: the same
+key, the same retry, the same cost. A rerank that is somewhere else is left
+where it is: the rerank of Cohere goes to Cohere, on the address the user
+wrote.
 
 ## The tests
 
@@ -182,6 +194,8 @@ own, and it is not done yet: the rerank of such a gateway does not work.
   cost of the call.
 - `rerank()` returns the documents of the provider, the best first, with the
   index and the score of each of them.
+- The rerank of a gateway of the DashScope family goes to the face that has
+  it, and the rerank of another vendor stays where it is.
 - The key of the vendor is used, and the key of another vendor is not.
 - The parameters of the caller are refused: `input`, `query`, `documents`.
 - The retry of the layer is the retry of the chat: an error that no retry fixes

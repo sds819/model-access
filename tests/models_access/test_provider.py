@@ -6,6 +6,7 @@ from models_access.provider import (
     env_base,
     env_key,
     env_var,
+    family_of,
     is_relay,
     join,
     normalize,
@@ -70,6 +71,14 @@ def test_the_family_says_the_provider():
 def test_a_name_that_says_nothing_stays_as_it_is():
     assert provider_of("some-model-nobody-knows") == ""
     assert normalize("some-model-nobody-knows") == "some-model-nobody-knows"
+
+
+def test_the_family_says_the_vendor_whatever_the_prefix_says():
+    """The prefix of a name says the protocol of a relay; the family says the vendor."""
+    assert family_of("openai/qwen3-rerank") == "dashscope"
+    assert family_of("qwen3-rerank") == "dashscope"
+    assert family_of("cohere/rerank-v3.5") == "cohere"
+    assert family_of("some-model-nobody-knows") == ""
 
 
 def test_a_name_that_says_nothing_gets_no_provider():

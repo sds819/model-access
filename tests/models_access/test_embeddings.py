@@ -131,6 +131,65 @@ def test_a_reranking_of_a_model_with_no_price_costs_nothing(monkeypatch):
     assert result.cost == 0.0
 
 
+def test_the_rerank_of_a_gateway_goes_to_the_face_that_has_it(monkeypatch):
+    """The OpenAI protocol has no rerank: the gateway has a face of its own."""
+    calls: list[dict] = []
+
+    def rerank(**kwargs):
+        calls.append(kwargs)
+        return _Reranking([_Result(0, 0.9, _Document("the best"))])
+
+    monkeypatch.setattr(litellm, "rerank", rerank)
+    backend = LiteLLMBackend(
+        "openai/qwen3-rerank",
+        model_kwargs={"api_base": "https://gateway.example.com/compatible-mode/v1", "api_key": "sk-the-key"},
+    )
+
+    result = backend.rerank("a question", ["a document"])
+
+    assert calls[0]["model"] == "dashscope/qwen3-rerank"
+    assert calls[0]["api_base"] == "https://gateway.example.com/compatible-api/v1"
+    assert calls[0]["api_key"] == "sk-the-key"
+    assert result.results[0].document == "the best"
+
+
+def test_a_rerank_that_litellm_knows_stays_where_it_is(monkeypatch):
+    """A rerank that is in a protocol of litellm is not sent to a face of its own."""
+    calls: list[dict] = []
+
+    def rerank(**kwargs):
+        calls.append(kwargs)
+        return _Reranking([_Result(0, 0.9, _Document("the best"))])
+
+    monkeypatch.setattr(litellm, "rerank", rerank)
+    backend = LiteLLMBackend("cohere/rerank-v3.5", model_kwargs={"api_base": "https://api.cohere.com/v1"})
+
+    backend.rerank("a question", ["a document"])
+
+    assert calls[0]["model"] == "cohere/rerank-v3.5"
+    assert calls[0]["api_base"] == "https://api.cohere.com/v1"
+
+
+def test_a_relay_without_the_family_of_the_gateway_stays_where_it_is(monkeypatch):
+    """The face of the rerank is the one of the family: another relay has none."""
+    calls: list[dict] = []
+
+    def rerank(**kwargs):
+        calls.append(kwargs)
+        return _Reranking([_Result(0, 0.9, _Document("the best"))])
+
+    monkeypatch.setattr(litellm, "rerank", rerank)
+    backend = LiteLLMBackend(
+        "openai/there-is-no-such-rerank",
+        model_kwargs={"api_base": "https://relay.example.com/compatible-mode/v1"},
+    )
+
+    backend.rerank("a question", ["a document"])
+
+    assert calls[0]["model"] == "openai/there-is-no-such-rerank"
+    assert calls[0]["api_base"] == "https://relay.example.com/compatible-mode/v1"
+
+
 @pytest.mark.parametrize("key", ["input", "query", "documents"])
 def test_the_parameters_of_the_call_may_not_be_set_by_the_user(key):
     """The texts of the call are the ones of the caller of the call."""
