@@ -160,6 +160,43 @@ def test_a_request_from_another_site_is_refused(page):
     assert config.read() == {}
 
 
+def test_the_page_carries_the_token_that_proves_it(page):
+    body = _get(page)
+
+    assert f'name="token" value="{web.TOKEN}"' in body
+
+
+def test_a_request_of_the_page_is_accepted_wherever_the_page_is_shown(page):
+    """A window that has no origin of its own is still the page of the user."""
+    status, _ = _post(page, {"action": "save", "model_name": "gpt-4o", "token": web.TOKEN}, origin="null")
+
+    assert status == 200
+    assert config.read()["model_name"] == "gpt-4o"
+
+
+def test_a_request_with_a_token_that_is_not_the_page_is_refused(page):
+    status, _ = _post(page, {"action": "save", "model_name": "gpt-4o", "token": "not-the-token"}, origin="null")
+
+    assert status == 403
+    assert config.read() == {}
+
+
+def test_a_name_that_points_here_is_refused_even_with_the_token_of_the_page(page):
+    """A name that points at this machine by a rebound DNS is not the page of the user."""
+    port = page.rsplit(":", 1)[1]
+    request = urllib.request.Request(
+        page, data=f"model_name=gpt-4o&token={web.TOKEN}".encode(), method="POST"
+    )
+    request.add_header("Host", f"evil.example.com:{port}")
+    request.add_header("Origin", f"http://evil.example.com:{port}")
+
+    with pytest.raises(urllib.error.HTTPError) as error:
+        urllib.request.urlopen(request, timeout=10)
+
+    assert error.value.code == 403
+    assert config.read() == {}
+
+
 def test_a_name_that_points_here_is_refused(page):
     """A name that points at this machine by a rebound DNS is not the page of the user."""
     port = page.rsplit(":", 1)[1]

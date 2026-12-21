@@ -132,6 +132,12 @@ that points here by a rebound DNS, or an address of the network — is refused a
 well. None of that replaces a bound address that only your own machine may
 open.
 
+The page carries a token, and the requests of the page carry it too: it is the
+proof that a request comes from the page of the user and not from a page of
+another site. A browser that shows the page in a window of its own — a window
+that has no origin to say — is still the page of the user, and its requests
+are accepted.
+
 ### What the page shows
 
 A table of the models the layer knows, and a form below it.

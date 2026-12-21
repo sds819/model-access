@@ -74,6 +74,11 @@ another site (`403`), and a request whose host is not this machine is refused
 as well. None of that replaces a bound address that only your own machine may
 open.
 
+The page carries a token, and the requests of the page carry it too: it is the
+proof that a request comes from the page of the user and not from a page of
+another site. A browser that shows the page in a window of its own — a window
+that has no origin to say — is still the page of the user.
+
 The page shows a table of the models the layer knows — the model of the
 session first, then the models of the registry — with a form below it. The
 fields of the form are the name in the registry, the provider, the model name,

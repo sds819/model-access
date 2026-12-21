@@ -17,6 +17,7 @@ a soft background, the same fields, the same words.
 import html
 import ipaddress
 import json
+import secrets
 import socket
 from functools import cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -39,6 +40,16 @@ MODE_CHOICES = {
     "embedding": "mode_embedding_choice",
     "rerank": "mode_rerank_choice",
 }
+
+TOKEN = secrets.token_urlsafe(32)
+"""The proof that a request comes from the page of this process.
+
+The page is the only thing that knows it: a page of another site cannot read
+the page of the user, and a request that carries the token is the page of the
+user, whatever origin it says. A browser that shows the page in a window of
+its own — a window that has no origin of its own — is still the page of the
+user.
+"""
 """The words of the modes in the form: what the model does, in one word."""
 
 
@@ -236,6 +247,7 @@ PAGE = Template(
 
   <h1>$t_settings</h1>
   <form id="model-form" method="post">
+    <input type="hidden" name="token" value="$token">
     <label>$t_label_registry
       <input id="model-entry" name="name" value="" placeholder="$t_placeholder_registry">
       <small class="source">$t_hint_registry</small>
@@ -292,6 +304,7 @@ PAGE = Template(
   </div>
   <p class="note">$t_families_1<code>$families_path</code>$t_families_2</p>
   <form id="families-form" method="post">
+    <input type="hidden" name="token" value="$token">
     <table class="models">
       <thead>
         <tr><th>$t_head_family</th><th>$t_head_vendor</th><th>$t_head_from</th><th></th></tr>
@@ -309,6 +322,10 @@ PAGE = Template(
 </dialog>
 
 <script>
+/* The token of the page: the proof that a request comes from it. The requests
+   that the page makes itself carry it; a page of another site cannot. */
+const pageToken = "$token";
+
 /* The answer of a try-out has a window of its own: the table does not grow
    under it, and the page does not move while the model is called. */
 function showResult(text) {
@@ -415,7 +432,7 @@ async function testRow(row) {
   try {
     const answer = await fetch("test-row", {
       method: "POST",
-      body: new URLSearchParams({name: row.dataset.name}),
+      body: new URLSearchParams({name: row.dataset.name, token: pageToken}),
     });
     showResult(await answer.text());
   } catch (error) {
@@ -427,7 +444,7 @@ async function testRow(row) {
 async function removeModel(row) {
   await fetch("", {
     method: "POST",
-    body: new URLSearchParams({action: "delete", name: row.dataset.name}),
+    body: new URLSearchParams({action: "delete", name: row.dataset.name, token: pageToken}),
   });
   location.reload();
 }
@@ -459,7 +476,7 @@ function fillFamilies(row) {
 async function removeFamily(row) {
   await fetch("", {
     method: "POST",
-    body: new URLSearchParams({action: "families-delete", family: row.dataset.family}),
+    body: new URLSearchParams({action: "families-delete", family: row.dataset.family, token: pageToken}),
   });
   location.reload();
 }
@@ -747,8 +764,8 @@ class Handler(BaseHTTPRequestHandler):
         form: dict[str, str] = {}
         try:
             form = self._form()
-            if not self._same_origin():
-                self._send(403, b"the page does not take requests from another site")
+            if not self._ours() or not (self._same_origin() or self._has_token(form)):
+                self._send(403, self._refused().encode())
                 return
             route = self._route()
             if route == "/test":
@@ -914,21 +931,42 @@ class Handler(BaseHTTPRequestHandler):
         host = str(address[0]).lower() if address else ""
         return "" if host in ("", "0.0.0.0", "::") else host
 
+    def _has_token(self, form: dict[str, str]) -> bool:
+        """Whether the request carries the token of the page of this process.
+
+        The page is the only thing that knows the token: a page of another site
+        cannot read the page of the user. A request that carries it is the
+        page of the user, whatever origin it says — a browser that shows the
+        page in a window of its own has no origin to say.
+        """
+        return secrets.compare_digest(str(form.get("token") or ""), TOKEN)
+
+    def _refused(self) -> str:
+        """What a refused request is told: the page of another site, and what it said."""
+        return (
+            "the page does not take requests from another site"
+            f" (host: {self.headers.get('Host') or '-'}, origin: {self.headers.get('Origin') or '-'})"
+        )
+
+    def _ours(self) -> bool:
+        """Whether the request names this machine: the host of it is one of ours.
+
+        A name that points here by a rebound DNS is not the page of the user,
+        whatever origin it says and whatever token it carries.
+        """
+        name = _host_of(self.headers.get("Host") or "")
+        return _is_local(name) or name == self._bound_host()
+
     def _same_origin(self) -> bool:
         """Whether the request comes from this page.
 
         The page writes a key to a file: a page of another site must not be
-        able to send it there. The host of the request is compared with the
-        addresses of this machine: a name that points here by a rebound DNS
-        is not the page of the user, whatever origin it says. An address of
-        the network is not this machine either: only the address the page
-        listens on is ours.
+        able to send it there. The origin of the request is compared with the
+        host of it: the page of the user and the page of another site do not
+        have the same origin.
         """
-        origin = self.headers.get("Origin")
         host = self.headers.get("Host") or ""
-        name = _host_of(host)
-        if not (_is_local(name) or name == self._bound_host()):
-            return False
+        origin = self.headers.get("Origin")
         if not origin:
             return True
         return origin in (f"http://{host}", f"https://{host}")
@@ -945,6 +983,7 @@ class Handler(BaseHTTPRequestHandler):
         body = PAGE.safe_substitute(
             lang=language,
             style=STYLE,
+            token=TOKEN,
             path=html.escape(str(settings_path())),
             message=html.escape(message),
             problem=html.escape(config.problem()),
@@ -972,6 +1011,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-Frame-Options", "DENY")
             """The page writes the settings of the user: no other site frames it."""
             self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Cache-Control", "no-store")
+            """The page carries the token of this process: a kept page is a page of another one."""
             self.end_headers()
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionAbortedError):
