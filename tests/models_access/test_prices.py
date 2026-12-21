@@ -13,6 +13,22 @@ def test_the_table_answers_for_the_model():
     assert not prices.known("there-is-no-such-model")
 
 
+def test_the_mode_of_a_model_is_what_the_table_says():
+    assert prices.mode_of("text-embedding-3-small") == "embedding"
+    assert prices.mode_of("rerank-v3.5") == "rerank"
+    assert prices.mode_of("gpt-4o") == "chat"
+    assert prices.mode_of("there-is-no-such-model") == "chat"
+    """A model the table does not know chats: that is what the layer does with it."""
+
+
+def test_the_user_says_what_a_model_does():
+    """A model the table does not know may be an embedding model all the same."""
+    assert prices.mode_of("openai/qwen3.7-text-embedding-flash", "embedding") == "embedding"
+    assert prices.mode_of("gpt-4o", "embedding") == "embedding"
+    assert prices.mode_of("gpt-4o", "speaks") == "chat"
+    """A mode that is not a mode says nothing: the table has the last word."""
+
+
 def test_the_price_is_known_without_importing_litellm():
     """The import of litellm takes seconds: the money is not worth it."""
     script = (

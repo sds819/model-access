@@ -252,6 +252,7 @@ that is written down here is the model the agent calls.
 | `verbosity` | how much the model says: `low`, `medium`, `high` |
 | `set_cache_control` | the mode of the cache control: `default_end` marks the messages that are worth keeping, `none` says that the prompt is never read from the cache |
 | `model_kwargs` | the parameters of the call that are not reserved |
+| `mode` | what the model does: `chat`, `embedding`, `rerank` |
 | `models` | the registry of the models |
 
 A setting that is the default is not written: the default may change, and a
@@ -284,12 +285,20 @@ models:
   cheap:
     model_name: deepseek/deepseek-chat
     api_key: sk-zzz
+  embedder:
+    model_name: openai/qwen3.7-text-embedding-flash
+    api_base: https://dashscope.aliyuncs.com/compatible-mode/v1
+    mode: embedding
 ```
 
 The key of an entry is the name the routing uses. An entry that names a
 `model_name` stands for that model; an entry that does not is the model of its
 own key. A field that is not written is the one of the session, so a model
 that does not need an address of its own keeps the one of the session.
+
+The `mode` of an entry says what the model does: it chats, it embeds, it
+reranks. The layer reads it from the table of the prices of litellm; a model
+that is not in that table is said by the user.
 
 **An entry wins over the model of the session, the session wins over the file
 of the aliases, and the environment fills the last gap.** A model that is not
@@ -421,8 +430,15 @@ mode_of("gpt-4o")  # "chat"
 ```
 
 A model that is not in the table chats: that is what the layer does with a
-model it knows nothing about. The try-out of a model that does not answer says
-what it is instead of greeting it.
+model it knows nothing about. The user may say otherwise — the `mode` of the
+registry tells the layer what a model does that the table does not know:
+
+```python
+mode_of("openai/qwen3.7-text-embedding-flash", "embedding")  # "embedding"
+```
+
+The try-out of a model that does not answer is a real call all the same: an
+embedding model is asked for its vectors, a rerank model for its ranks.
 
 The parameters of these calls belong to the caller as well: `input`, `query`
 and `documents` may not be put into `model_kwargs`.

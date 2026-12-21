@@ -120,8 +120,9 @@ each of them: `KNOWN_ISSUES.md`.
 ## The models that do not talk
 
 The embedding models and the rerank models are called the same way as the
-others: the same key, the same address, the same retry. What is added, and why
-it is added the way it is: `EMBEDDING.md`, and `EMBEDDING.zh.md` in Chinese.
+others: the same key, the same address, the same retry. What the layer does
+with them, and why it does it this way: `EMBEDDING.md`, and `EMBEDDING.zh.md`
+in Chinese.
 
 ## The work on it
 

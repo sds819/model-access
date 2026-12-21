@@ -299,3 +299,24 @@ def test_a_model_of_an_unknown_vendor_does_not_inherit_the_key_of_the_session():
     )
 
     assert "api_key" not in effective["model_kwargs"]
+
+
+def test_the_mode_of_the_model_is_carried():
+    effective = effective_of(Model(model_name="openai/qwen3.7-text-embedding-flash", mode="embedding"), {})
+
+    assert effective["mode"] == "embedding"
+
+
+def test_an_entry_has_the_mode_of_its_own():
+    effective = effective_for(
+        "cheap", Model(model_name="openai/gpt-4o", mode="chat"), {"mode": "embedding"}
+    )
+
+    assert effective["mode"] == "embedding"
+    """The mode of an entry is the mode of that model, not the mode of the session."""
+
+
+def test_an_entry_without_a_mode_is_not_the_mode_of_the_session():
+    effective = effective_for("cheap", Model(model_name="openai/gpt-4o", mode="embedding"), {})
+
+    assert effective["mode"] == ""

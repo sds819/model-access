@@ -14,3 +14,5 @@ class Model:
     litellm_config: str = ""
     reasoning_effort: str = ""
     max_retries: int = 3
+    mode: str = ""
+    """What the model does: it chats, it embeds, it reranks."""

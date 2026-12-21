@@ -20,7 +20,7 @@ class ModelSettings(Protocol):
 
     The configuration of the coding agent has such a model, and so has any
     other system that wants to use this package: it only has to say these
-    seven things.
+    eight things.
     """
 
     model_name: str
@@ -30,6 +30,12 @@ class ModelSettings(Protocol):
     litellm_config: str
     reasoning_effort: str
     max_retries: int
+    mode: str = ""
+    """What the model does: it chats, it embeds, it reranks.
+
+    A model that does not say it is a chat model: that is what the layer does
+    with a model it knows nothing about.
+    """
 
 
 def hint(secret: str) -> str:
@@ -180,6 +186,7 @@ def effective_of(model: ModelSettings, overrides: dict) -> dict:
         "reasoning_effort": effort,
         "max_retries": retries,
         "set_cache_control": str(getattr(model, "set_cache_control", "") or ""),
+        "mode": str(overrides["mode"] if "mode" in overrides else getattr(model, "mode", "") or "").strip(),
     }
 
 
@@ -188,7 +195,10 @@ def effective_for(name: str, model: ModelSettings, entry: dict | None = None) ->
 
     An entry is the model itself: what it does not say, the session says.
     """
-    return effective_of(model, {"model_name": name, **(entry or {})})
+    given = dict(entry or {})
+    given["mode"] = str(given.get("mode") or "")
+    """The mode of another model is not the mode of the session: it is its own."""
+    return effective_of(model, {"model_name": name, **given})
 
 
 def model_view_of(model: ModelSettings) -> dict[str, Any]:

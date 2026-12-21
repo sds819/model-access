@@ -12,6 +12,7 @@ from models_access import config
 from models_access.check import report_text, test_connection
 from models_access.diagnose import Settings, effective, models_text, status, text, view
 from models_access.env import load_env
+from models_access.prices import MODES
 from models_access.settings import effective_for
 from models_access.state import state_of
 from models_access.version import __version__
@@ -39,7 +40,11 @@ def _of(current: Settings, name: str) -> Settings:
     entry = (current.models or {}).get(name)
     if entry is None:
         """A name that is not in the registry is just a name."""
+        session = current.model_name
         current.model_name = name
+        if name != session:
+            """The mode of the session belongs to the model of the session."""
+            current.mode = ""
         return current
     resolved = effective_for(name, current, entry)
     return Settings(
@@ -48,6 +53,7 @@ def _of(current: Settings, name: str) -> Settings:
         litellm_config=str(resolved.get("litellm_config") or ""),
         reasoning_effort=str(resolved.get("reasoning_effort") or ""),
         max_retries=int(resolved.get("max_retries") or 0),
+        mode=str(resolved.get("mode") or ""),
         models=current.models,
     )
 
@@ -60,6 +66,7 @@ def _entry_of(args: argparse.Namespace) -> dict:
         "api_key": args.api_key,
         "litellm_config": args.litellm_config,
         "reasoning_effort": args.reasoning_effort,
+        "mode": args.mode,
     }
     given = {key: value for key, value in fields.items() if value is not None}
     if args.max_retries is not None:
@@ -137,6 +144,7 @@ def main(argv: list[str] | None = None) -> int:
     models.add_argument("--litellm-config", default=None, help="the file of the aliases of the model")
     models.add_argument("--reasoning-effort", default=None, help="how much the model thinks")
     models.add_argument("--max-retries", type=int, default=None, help="how many times a call is tried")
+    models.add_argument("--mode", default=None, choices=list(MODES), help="what the model does")
     models.add_argument("--delete", action="store_true", help="take the model away")
     page = commands.add_parser("web", help="the diagnosis in a browser")
     page.add_argument("--host", default="127.0.0.1", help="the address to listen on")

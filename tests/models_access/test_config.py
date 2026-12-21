@@ -398,6 +398,33 @@ def test_the_key_of_a_model_of_the_registry_wins_over_the_one_in_the_parameters(
     assert config.models()["cheap"]["api_key"] == "sk-cheap"
 
 
+def test_the_mode_of_a_model_of_the_registry_is_written_down():
+    """A model the table of the prices does not know may be an embedding model."""
+    config.write_model("cheap", {"model_name": "openai/qwen3.7-text-embedding-flash", "mode": "embedding"})
+
+    assert config.models()["cheap"]["mode"] == "embedding"
+    assert config.settings().models["cheap"]["mode"] == "embedding"
+
+
+def test_a_mode_that_is_not_a_mode_is_not_read():
+    _write("models:\n  cheap:\n    mode: speaks\n")
+
+    assert config.models() == {}
+    assert "mode of the model 'cheap' is not one of" in config.problem()
+
+
+def test_a_mode_that_is_not_a_mode_is_not_written():
+    with pytest.raises(ValueError, match="unknown mode 'speaks'"):
+        config.write_model("cheap", {"mode": "speaks"})
+
+
+def test_the_mode_of_the_session_is_written_down():
+    config.write({"model_name": "openai/qwen3.7-text-embedding-flash", "mode": "embedding"})
+
+    assert _file()["mode"] == "embedding"
+    assert config.settings().mode == "embedding"
+
+
 @pytest.mark.skipif(os.name == "nt", reason="the mode of a file is a thing of POSIX")
 def test_only_the_user_may_read_the_file_of_the_settings():
     """The file holds the keys of the models: nobody else may read it."""

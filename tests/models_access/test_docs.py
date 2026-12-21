@@ -25,6 +25,11 @@ def test_the_readme_says_that_the_cache_control_is_a_mode():
     assert "| `set_cache_control` | the mode of the cache control" in _readme()
 
 
+def test_the_readme_says_what_a_model_does_is_a_setting():
+    """A model that embeds is a model of the registry, with a mode of its own."""
+    assert "| `mode` | what the model does" in _readme()
+
+
 def test_the_readme_points_at_the_license_of_the_package():
     """On PyPI there is no file next to the README: the license is in the package."""
     assert "LICENSE.md" in _readme().splitlines()[-1]

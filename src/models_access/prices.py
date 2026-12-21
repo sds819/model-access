@@ -19,6 +19,15 @@ TABLE = "model_prices_and_context_window_backup.json"
 CHAT = "chat"
 """What a model does when the table of the prices does not say: it chats."""
 
+EMBEDDING = "embedding"
+"""What a model does when it weighs the texts instead of answering them."""
+
+RERANK = "rerank"
+"""What a model does when it ranks the documents instead of answering them."""
+
+MODES = (CHAT, EMBEDDING, RERANK)
+"""The modes of a model: the layer knows no other."""
+
 
 @cache
 def table() -> dict | None:
@@ -54,13 +63,19 @@ def known(model: str) -> bool:
     return "/" in model and model.split("/", 1)[1] in prices
 
 
-def mode_of(model: str) -> str:
+def mode_of(model: str, declared: str = "") -> str:
     """What a model does: it chats, it embeds, it reranks.
 
     The table of the prices says it: every entry has a mode. A model that the
     table does not know chats, because that is what the layer does with a model
     it knows nothing about.
+
+    The user may say it too: a model the table does not know is still an
+    embedding model for the one who put it in the registry.
     """
+    said = str(declared or "").strip()
+    if said in MODES:
+        return said
     prices = table()
     if prices is None:
         return CHAT

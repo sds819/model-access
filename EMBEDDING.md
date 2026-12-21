@@ -5,44 +5,11 @@ The Chinese version of this note: `EMBEDDING.zh.md`.
 The layer calls a model that answers: `litellm.completion`, with the messages of
 the agent, with the tools of the session, with the streaming of the answer.
 The models that do not answer — the embedding models and the rerank models —
-are behind the same door, and the layer does not open it.
+are behind the same door, and the layer opens it.
 
-This is what is added, and why it is added the way it is.
+This is what the layer does with them, and why it does it this way.
 
-## What the layer does today
-
-The layer resolves a model before it calls it, and that half works for every
-model of the table of the prices:
-
-- the name says the vendor (`openai/text-embedding-3-small`), the family of the
-  name says it (`text-embedding-` → openai, once the family is in the file), the
-  address of a vendor says it (`api.cohere.com` → cohere);
-- the key comes from the settings, from the environment of the vendor, from the
-  file of the layer;
-- the price is known: the table of the prices that comes with litellm holds 171
-  embedding models and 41 rerank models, with their mode and their price.
-
-What is missing is the call itself. The layer knows `litellm.completion` and
-nothing else:
-
-```python
-# backends.py
-return litellm.completion(model=self.model_name, messages=messages, **call_kwargs)
-```
-
-`litellm.embedding` and `litellm.rerank` are not wrapped, and `LiteLLMBackend`
-has no method that reaches them. An embedding model may be written in the
-registry of the layer and shown in its page, but the layer cannot call it: the
-caller has to reach for litellm itself, and then it has to find the key and the
-address by hand.
-
-The try-out makes the gap visible. `model-access check --test` says 你好 to the
-model and asks it to call a tool; an embedding model answers neither, and the
-report says that the model did not answer, without saying why.
-
-## What is added
-
-### 1. Two calls on the backend
+## The two calls
 
 ```python
 from models_access import LiteLLMBackend
@@ -60,7 +27,7 @@ ranking.cost
 ranking.tokens
 ```
 
-Two dataclasses, in a module of their own (`embeddings.py`):
+Three dataclasses, in a module of their own (`embeddings.py`):
 
 | dataclass | what it holds |
 |---|---|
@@ -78,23 +45,19 @@ The cost is booked like the cost of a chat: the tokens of the response are
 counted and the price of the model is looked up. A model with no price spends
 no money — its cost is unknown, not zero.
 
-### 2. The retry, the key and the address are the ones of the layer
+## The retry, the key and the address are the ones of the layer
 
 The calls go through the same door as the chat: the same retry, the same errors
 that no retry fixes, the same key (the one of the settings, else the one of the
 environment of the vendor), the same address (the one of the model, else the one
 of the vendor), the same alias file of litellm.
 
-The retry of the chat lives inside `_open_stream`, which is about a stream. It
-is lifted into a helper that both use, so that an error that no retry fixes is
-given at once for a chat and for an embedding alike.
-
 The parameters that the caller sets are the ones of the call: `input` for an
 embedding, `query` and `documents` for a reranking. They are reserved, like
 `messages` and `tools` are: the agent sets them itself, and a user who writes
 them in `model_kwargs` breaks the call in a way that only shows at runtime.
 
-### 3. What a model is: chat, embedding or rerank
+## What a model is: chat, embedding or rerank
 
 The table of the prices says what a model does: every entry has a `mode`. The
 layer reads it:
@@ -108,20 +71,43 @@ mode_of("gpt-4o")                   # "chat"
 ```
 
 A model that is not in the table chats: that is what the layer does with a model
-it knows nothing about.
+it knows nothing about. The user may say otherwise — the `mode` of an entry of
+the registry tells the layer what a model does that the table does not know:
 
-The try-out reads it too. A model that does not talk is not tried out with a
-greeting: the report says what it is, and it is red.
+```yaml
+# ~/.model-access/settings.yaml
+models:
+  embedder:
+    model_name: openai/qwen3.7-text-embedding-flash
+    api_base: https://dashscope.aliyuncs.com/compatible-mode/v1
+    mode: embedding
+```
+
+The mode of the user wins over the table. A model that is not in the registry
+keeps the mode of the session, and a model of the registry that says nothing
+keeps the mode of the table.
+
+## The try-out calls the model
+
+The try-out reads the mode too. A model that does not talk is not greeted with
+你好: it is asked what it does, and it is really called — an embedding model is
+asked for its vectors, a rerank model for its ranks.
 
 ```
 model: openai/text-embedding-3-small
 provider: openai
 the model does not answer: it embeds the texts
+answer: 1 vectors, 1536 dimensions
+latency: 212 ms
+cost: 0.000020
 ```
 
-### 4. The families of the layer know the models that do not talk
+The tools are not asked of a model that does not talk: there is no tool in an
+embedding, and the report does not say that the tools were not checked.
 
-The built-in table of the families is the floor of the relations. It gains the
+## The families of the layer know the models that do not talk
+
+The built-in table of the families is the floor of the relations. It holds the
 families that are certainly right:
 
 | family | vendor |
@@ -141,9 +127,9 @@ The families of a vendor the layer does not know (`voyage`, `jina`, `bge`) name 
 vendor whose key the layer does not look for: the key of such a model has to be
 given (`api_key` in the entry of the registry, or `model_kwargs`).
 
-### 5. The gateway books the cost
+## The gateway books the cost
 
-`ModelGateway` fronts a backend and keeps the track of what it spends. It gains
+`ModelGateway` fronts a backend and keeps the track of what it spends. It knows
 the two calls, and books what they cost:
 
 ```python
@@ -156,16 +142,14 @@ gateway.total_tokens_in  # the tokens of the call
 ## What is not changed
 
 - **The registry is one registry.** An embedding model is a model of it, with
-  its own address and its own key: nothing new to learn.
+  its own address and its own key: nothing new to learn. The `mode` of an
+  entry is one field more.
 - **The page writes the settings.** It does not call embeddings and does not
   show vectors: a vector is many numbers, and the page is a page of settings.
-- **The try-out stays a talk.** It says hello to a model and asks it for a
-  tool. A model that does not talk says so, and it is red: the state of a model
-  is the answer of the last try-out, and the try-out of an embedding model
-  fails.
-- **The command does not change.** `model-access check --model
-  text-embedding-3-small` says what it says today: the name, the vendor, the
-  address, the key. The call is made by the code that takes the package.
+  The page does offer the mode of a model, in the form of the model.
+- **The try-out is a real call.** It says hello to a model that talks, and it
+  asks an embedding model for its vectors. The state of a model is the answer
+  of the last try-out: an embedding model that gave its vectors is green.
 
 ## The tests
 
@@ -177,10 +161,10 @@ gateway.total_tokens_in  # the tokens of the call
 - The parameters of the caller are refused: `input`, `query`, `documents`.
 - The retry of the layer is the retry of the chat: an error that no retry fixes
   is given at once.
-- `mode_of()` says what a model does, and a model that is not in the table
-  chats.
-- The try-out of an embedding model says that it does not answer, and does not
-  call it.
+- `mode_of()` says what a model does, a model that is not in the table chats,
+  and the mode of the user wins over the table.
+- The try-out of an embedding model calls it, and the report says how many
+  vectors there are.
 - The families of the layer know the families of the embedding models.
 
 ## The questions and the answers
@@ -195,6 +179,7 @@ gateway.total_tokens_in  # the tokens of the call
 - **Why is the cost in the answer and not in an event?** The events of the layer
   are the streaming of a chat. There is no stream in an embedding: the vectors
   arrive at once, and the cost is known when they do.
-- **Why does the try-out fail on an embedding model?** Because the try-out asks
-  a question and waits for an answer, and an embedding model has none to give.
-  The report says what the model is instead of pretending that it failed.
+- **Why does the try-out call a model that does not answer?** Because the
+  try-out is a real call: the question of an embedding model is what it weighs,
+  and the question of a rerank model is what it ranks. A try-out that did not
+  call the model would say nothing of it.

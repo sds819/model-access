@@ -6,6 +6,9 @@ may not import the agent.
 
 from models_access.check import check_litellm_config, greet, report_text
 from models_access.check import test_connection as try_out
+from models_access.embeddings import Embedding as Vector
+from models_access.embeddings import Reranked
+from models_access.embeddings import Reranking as Ranking
 
 """The name is an alias: pytest would take the name of the test for a test."""
 
@@ -123,23 +126,110 @@ def test_the_error_of_the_tools_does_not_show_the_key():
     assert "sk-the-secret" not in report["tools"]["error"]
 
 
-def test_a_model_that_does_not_answer_is_not_greeted():
-    """An embedding model has no answer to give: it is not asked for one."""
+def test_a_model_that_embeds_is_not_greeted():
+    """An embedding model has no answer to give: it is asked for vectors."""
 
-    class Refusing:
+    class Embedding:
+        def __init__(self):
+            self.texts = []
+
+        def embed(self, texts, **kwargs):
+            self.texts.extend(texts)
+            return Vector(vectors=[[0.1, 0.2]], cost=0.5, tokens=7)
+
         def query(self, messages, tools=None, **kwargs):
-            raise AssertionError("the model was called")
+            raise AssertionError("the model was greeted")
 
-    report = try_out({"model_name": "openai/text-embedding-3-small", "model_kwargs": {}}, backend=Refusing())
+    backend = Embedding()
+    report = try_out({"model_name": "openai/text-embedding-3-small", "model_kwargs": {}}, backend=backend)
 
-    assert report["ok"] is False
-    assert report["does_not_answer"] == "embedding"
-    assert "the model does not answer: it embeds the texts" in report_text(report)
+    assert backend.texts == ["你好"]
+    assert report["ok"] is True
+    assert report["vectors"] == 1
+    assert report["dimensions"] == 2
+    assert report["tokens"] == 7
+    assert "tools" not in report
+    """The tools are not asked of a model that does not talk."""
+
+
+def test_a_model_that_reranks_is_asked_for_the_documents():
+    class Reranking:
+        def __init__(self):
+            self.documents = []
+
+        def rerank(self, query, documents, **kwargs):
+            self.documents.extend(documents)
+            return Ranking(
+                results=[Reranked(index=0, score=0.9, document="the best"), Reranked(index=1, score=0.1, document="the other")],
+                cost=0.25,
+                tokens=11,
+            )
+
+        def query(self, messages, tools=None, **kwargs):
+            raise AssertionError("the model was greeted")
+
+    backend = Reranking()
+    report = try_out({"model_name": "cohere/rerank-v3.5", "model_kwargs": {}}, backend=backend)
+
+    assert backend.documents == ["你好", "再见"]
+    assert report["ok"] is True
+    assert report["documents"] == 2
+    assert report["best"] == "the best"
+    assert report["tokens"] == 11
+
+
+def test_the_user_says_what_a_model_does():
+    """A model the table of the prices does not know may be an embedding model."""
+
+    class Embedding:
+        def __init__(self):
+            self.texts = []
+
+        def embed(self, texts, **kwargs):
+            self.texts.extend(texts)
+            return Vector(vectors=[[0.1, 0.2]], cost=0.0, tokens=3)
+
+        def query(self, messages, tools=None, **kwargs):
+            raise AssertionError("the model was greeted")
+
+    backend = Embedding()
+    report = try_out(
+        {"model_name": "openai/qwen3.7-text-embedding-flash", "model_kwargs": {}, "mode": "embedding"},
+        backend=backend,
+    )
+
+    assert backend.texts == ["你好"]
+    assert report["mode"] == "embedding"
+    assert report["ok"] is True
+    """The mode of the user wins over the table of the prices."""
 
 
 def test_the_report_says_what_a_model_that_does_not_answer_does():
-    report = try_out({"model_name": "cohere/rerank-v3.5", "model_kwargs": {}})
+    class Reranking:
+        def rerank(self, query, documents, **kwargs):
+            return Ranking(results=[Reranked(index=0, score=0.9, document="the best")], cost=0.0, tokens=4)
+
+    report = try_out({"model_name": "cohere/rerank-v3.5", "model_kwargs": {}}, backend=Reranking())
 
     assert "the model does not answer: it ranks the documents" in report_text(report)
     assert "模型不会回答" in report_text(report, "zh")
     """The report is in the language of the reader, as it is everywhere else."""
+
+
+def test_the_report_says_the_vectors_of_a_model_that_embeds():
+    report = report_text(
+        {
+            "resolved": {"model_name": "x/y"},
+            "mode": "embedding",
+            "does_not_answer": "embedding",
+            "vectors": 2,
+            "dimensions": 1024,
+            "cost": 0.5,
+            "latency_ms": 12,
+        }
+    )
+
+    assert "the model does not answer: it embeds the texts" in report
+    assert "answer: 2 vectors, 1024 dimensions" in report
+    assert "latency: 12 ms" in report
+    assert "tools" not in report

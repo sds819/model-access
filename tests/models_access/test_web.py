@@ -50,7 +50,7 @@ def _post(url: str, fields: dict[str, str], origin: str = "", language: str = ""
 def test_the_page_offers_the_settings_of_the_model(page):
     body = _get(page)
 
-    for field in ("provider", "model_name", "api_base", "api_key", "litellm_config", "max_retries"):
+    for field in ("provider", "model_name", "api_base", "api_key", "litellm_config", "max_retries", "mode"):
         assert f'name="{field}"' in body
 
 
@@ -254,6 +254,23 @@ def test_a_model_of_the_registry_is_written_down(page):
         "model_name": "deepseek/deepseek-chat",
         "api_base": "https://api.deepseek.com",
     }
+
+
+def test_the_mode_of_a_model_of_the_registry_is_written_down(page):
+    status, body = _post(
+        page,
+        {
+            "action": "save",
+            "name": "cheap",
+            "provider": "openai",
+            "model_name": "qwen3.7-text-embedding-flash",
+            "mode": "embedding",
+        },
+    )
+
+    assert status == 200
+    assert "saved" in body
+    assert config.models()["cheap"]["mode"] == "embedding"
 
 
 def test_a_model_of_the_registry_keeps_the_key_that_is_set(page):

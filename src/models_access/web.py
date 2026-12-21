@@ -29,9 +29,17 @@ from models_access.config import delete_model, settings, settings_path, write, w
 from models_access.diagnose import Settings, effective, status, view
 from models_access.env import load_env
 from models_access.i18n import TEXT, language_of, text
+from models_access.prices import MODES
 from models_access.provider import PROVIDERS, provider_of
 from models_access.settings import effective_for, join_name, key_hint_text, key_text, safe_error, secret_of, split
 from models_access.state import set_state, states
+
+MODE_CHOICES = {
+    "chat": "mode_chat",
+    "embedding": "mode_embedding_choice",
+    "rerank": "mode_rerank_choice",
+}
+"""The words of the modes in the form: what the model does, in one word."""
 
 
 @cache
@@ -240,6 +248,10 @@ PAGE = Template(
       <input id="model-name" name="model_name" value="$model" placeholder="gpt-4o">
       <small class="source">$t_hint_model</small>
     </label>
+    <label>$t_label_mode
+      <select id="model-mode" name="mode">$modes</select>
+      <small class="source">$t_hint_mode</small>
+    </label>
     <label>$t_label_base
       <input id="api-base" name="api_base" value="$api_base" placeholder="https://api.deepseek.com">
     </label>
@@ -348,6 +360,7 @@ document.getElementById("model-add").addEventListener("click", () => {
   field("model-entry", "");
   field("model-name", "");
   field("model-provider", "");
+  field("model-mode", "");
   field("api-base", "");
   field("api-key", "");
   field("aliases", "");
@@ -363,6 +376,7 @@ function fillForm(row) {
   field("model-entry", row.dataset.name);
   field("model-provider", row.dataset.provider);
   field("model-name", row.dataset.model);
+  field("model-mode", row.dataset.mode);
   field("api-base", row.dataset.base);
   field("aliases", row.dataset.aliases);
   field("max-retries", row.dataset.retries);
@@ -450,6 +464,17 @@ def _providers(selected: str, current: Settings, language: str) -> str:
     return "".join(options)
 
 
+def _modes(selected: str, language: str) -> str:
+    """The modes of a model: what it does, or what the layer thinks it does."""
+    options = [f'<option value="">{text("mode_layer", language)}</option>']
+    options += [
+        f'<option value="{mode}"{" selected" if mode == selected else ""}>'
+        f"{html.escape(text(MODE_CHOICES[mode], language))}</option>"
+        for mode in MODES
+    ]
+    return "".join(options)
+
+
 def _family_providers() -> str:
     """The vendors a family may belong to: the ones of the layer."""
     return "".join(f'<option value="{name}">{name}</option>' for name in sorted(PROVIDERS))
@@ -500,6 +525,7 @@ def _row(fields: dict, language: str) -> str:
         f'<tr data-name="{html.escape(fields["name"])}" data-model="{html.escape(fields["model"])}"'
         f' data-provider="{html.escape(fields["provider"])}" data-base="{html.escape(fields["base"])}"'
         f' data-aliases="{html.escape(fields["aliases"])}" data-retries="{html.escape(fields["retries"])}"'
+        f' data-mode="{html.escape(fields["mode"])}"'
         f' data-state="{html.escape(fields["state_key"])}">'
         f"<td><code>{html.escape(fields['label'])}</code></td>"
         f"<td>{html.escape(fields['shown'])}</td>"
@@ -536,6 +562,7 @@ def _rows(current: Settings, language: str) -> str:
                 "address": str(session.get("api_base") or ""),
                 "aliases": current.litellm_config,
                 "retries": str(current.max_retries),
+                "mode": current.mode,
                 "key": key_text(session, language),
                 "key_short": key_hint_text(session, language),
                 "state": known.get(current.model_name),
@@ -560,6 +587,7 @@ def _rows(current: Settings, language: str) -> str:
                     "address": str(found.get("api_base") or ""),
                     "aliases": str(entry.get("litellm_config") or ""),
                     "retries": str(entry.get("max_retries") or ""),
+                    "mode": str(entry.get("mode") or ""),
                     "key": key_text(found, language),
                     "key_short": key_hint_text(found, language),
                     "state": known.get(entry_name),
@@ -624,6 +652,12 @@ def _entry(form: dict[str, str], saved: Settings) -> dict:
             entry[field] = value
     if form.get("litellm_config", "").strip():
         entry["litellm_config"] = form["litellm_config"].strip()
+    mode = form.get("mode", "").strip()
+    if mode:
+        entry["mode"] = mode
+    else:
+        """The layer decides what the model does: the declaration is taken away."""
+        entry.pop("mode", None)
     retries = _number(form.get("max_retries", ""))
     if retries is not None:
         entry["max_retries"] = retries
@@ -662,6 +696,7 @@ def _settings(form: dict[str, str]) -> Settings:
         reasoning_effort=saved.reasoning_effort,
         max_retries=saved.max_retries if retries is None else retries,
         set_cache_control=saved.set_cache_control,
+        mode=form.get("mode", "").strip() or saved.mode,
         models=saved.models,
     )
 
@@ -881,6 +916,7 @@ class Handler(BaseHTTPRequestHandler):
             problem=html.escape(config.problem()),
             rows=_rows(current, language),
             providers=_providers(provider, current, language),
+            modes=_modes(current.mode, language),
             model=html.escape(name),
             api_base=html.escape(current.api_base),
             key=html.escape(key_text(report["model"], language)),

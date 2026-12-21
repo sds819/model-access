@@ -12,7 +12,7 @@ import yaml
 
 from models_access.i18n import text
 from models_access.litellm_config import locate
-from models_access.prices import CHAT, mode_of
+from models_access.prices import CHAT, EMBEDDING, RERANK, mode_of
 from models_access.provider import env_var
 from models_access.settings import hint, key_of, key_source, key_text, provider_of, safe_error
 from models_access.yaml_file import yaml_error as _yaml_error
@@ -22,6 +22,9 @@ GREETING = "你好"
 
 BUDGET = 512
 """The tokens of a try-out: enough for a model that thinks to answer at all."""
+
+DOCUMENTS = ("你好", "再见")
+"""The documents of the try-out of a reranking model: two of them, and the best one first."""
 
 MODE_WORDS = {"embedding": "mode_embedding", "rerank": "mode_rerank"}
 """What a model does, in the words of the layer."""
@@ -95,6 +98,50 @@ def greet(backend) -> dict[str, Any]:
     return backend.query([{"role": "user", "content": GREETING}], max_tokens=BUDGET)
 
 
+def _talk(report: dict[str, Any], backend, key: str) -> None:
+    """The try-out of a model that talks: it says hello, and it is asked for a tool."""
+    message = greet(backend)
+    extra = message.get("extra") or {}
+    content = str(message.get("content", "")).strip()
+    """A model that says nothing did not answer: the state of it is a red one."""
+    report.update(
+        {
+            "ok": bool(content),
+            "content": content[:200],
+            "cost": float(extra.get("cost") or 0.0),
+            "tools": check_tools(backend, key),
+        }
+    )
+
+
+def _embed(report: dict[str, Any], backend) -> None:
+    """The try-out of a model that embeds: it weighs the texts, and says nothing."""
+    answer = backend.embed([GREETING])
+    report.update(
+        {
+            "ok": bool(answer.vectors),
+            "vectors": len(answer.vectors),
+            "dimensions": len(answer.vectors[0]) if answer.vectors else 0,
+            "cost": answer.cost,
+            "tokens": answer.tokens,
+        }
+    )
+
+
+def _rerank(report: dict[str, Any], backend) -> None:
+    """The try-out of a model that reranks: it ranks the documents, and says nothing."""
+    answer = backend.rerank(GREETING, list(DOCUMENTS))
+    report.update(
+        {
+            "ok": bool(answer.results),
+            "documents": len(answer.results),
+            "best": answer.results[0].document if answer.results else "",
+            "cost": answer.cost,
+            "tokens": answer.tokens,
+        }
+    )
+
+
 def test_connection(effective: dict, backend=None) -> dict[str, Any]:
     """See whether the settings work: the file, the call and the tools."""
     from models_access.backends import LiteLLMBackend
@@ -105,7 +152,7 @@ def test_connection(effective: dict, backend=None) -> dict[str, Any]:
     provider = effective.get("provider") or provider_of(name, base)
     key = key_of(effective)
     """The key of the environment counts too: the call below uses it."""
-    mode = mode_of(name)
+    mode = mode_of(name, effective.get("mode") or "")
     report: dict[str, Any] = {
         "ok": False,
         "mode": mode,
@@ -124,9 +171,8 @@ def test_connection(effective: dict, backend=None) -> dict[str, Any]:
     }
     """A wrong key should fail right away, not after ten tries."""
     if mode != CHAT:
-        """A model that does not answer is not greeted: it has no answer to give."""
+        """A model that does not answer is not greeted: it is asked what it does."""
         report["does_not_answer"] = mode
-        return report
     started = time.time()
     try:
         backend = backend or LiteLLMBackend(
@@ -136,24 +182,29 @@ def test_connection(effective: dict, backend=None) -> dict[str, Any]:
             set_cache_control=effective.get("set_cache_control", "") or None,
             max_retries=1,
         )
-        message = greet(backend)
+        if mode == EMBEDDING:
+            _embed(report, backend)
+        elif mode == RERANK:
+            _rerank(report, backend)
+        else:
+            _talk(report, backend, key)
     except Exception as error:
         """The error of a vendor may hold the key: it is not shown."""
         report["error"] = safe_error(error, key)
         return report
-    extra = message.get("extra") or {}
-    content = str(message.get("content", "")).strip()
-    """A model that says nothing did not answer: the state of it is a red one."""
-    report.update(
-        {
-            "ok": bool(content),
-            "content": content[:200],
-            "cost": float(extra.get("cost") or 0.0),
-            "latency_ms": int((time.time() - started) * 1000),
-            "tools": check_tools(backend, key),
-        }
-    )
+    report["latency_ms"] = int((time.time() - started) * 1000)
     return report
+
+
+def _answer_of(report: dict, language: str = "en") -> str:
+    """What a model that does not talk says: the vectors it gave, or the ranks."""
+    if report.get("mode") == RERANK:
+        return text("answer_rerank", language).format(
+            count=report.get("documents", 0), best=str(report.get("best") or "")
+        )
+    return text("answer_vectors", language).format(
+        count=report.get("vectors", 0), size=report.get("dimensions", 0)
+    )
 
 
 def report_text(report: dict, language: str = "en") -> str:
@@ -167,11 +218,16 @@ def report_text(report: dict, language: str = "en") -> str:
         f"{text('query', language)}: {report.get('query') or GREETING}",
     ]
     if report.get("does_not_answer"):
-        """The model is not greeted: it has no answer to give."""
+        """The model is not greeted: it is asked what it does."""
         lines.append(f"{text('does_not_answer', language)}: {mode_text(report['does_not_answer'], language)}")
-        return "\n".join(lines)
     if report.get("error"):
         lines.append(f"{text('error', language)}: {report['error']}")
+        return "\n".join(lines)
+    if report.get("does_not_answer"):
+        """A model that does not talk has no answer: it has vectors or ranks."""
+        lines.append(f"{text('answer', language)}: {_answer_of(report, language)}")
+        lines.append(f"{text('latency', language)}: {report.get('latency_ms', 0)} ms")
+        lines.append(f"{text('cost', language)}: {report.get('cost', 0.0):.6f}")
         return "\n".join(lines)
     answer = str(report.get("content") or "").strip()
     lines.append(f"{text('answer', language)}: {answer or text('no_answer', language)}")

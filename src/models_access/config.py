@@ -23,6 +23,7 @@ from models_access.cache_control import MODES as CACHE_MODES
 from models_access.call import check_reserved
 from models_access.diagnose import Settings
 from models_access.paths import model_home
+from models_access.prices import MODES
 from models_access.reasoning import EFFORTS
 from models_access.settings import api_base_of, join_name
 from models_access.verbosity import VERBOSITIES
@@ -44,6 +45,7 @@ FIELDS = (
     "verbosity",
     "set_cache_control",
     "model_kwargs",
+    "mode",
     "models",
 )
 """The settings of the layer. A field that is not one of them is not read."""
@@ -57,11 +59,15 @@ ENTRY_FIELDS = (
     "reasoning_effort",
     "max_retries",
     "set_cache_control",
+    "mode",
 )
 """The settings of one model of the registry: the fields of a model, but the verbosity.
 
 The verbosity is how much a model says. It goes into the system prompt of the
 session, so it belongs to the session and not to a model.
+
+The mode is what the model does: it chats, it embeds, it reranks. The layer
+knows the mode of the models of litellm; the mode of the others is said here.
 """
 
 DEFAULTS = {"max_retries": 3}
@@ -127,6 +133,15 @@ def _entry(given: Any, strict: bool = True) -> dict[str, Any]:
                         raise ValueError(
                             f"unknown reasoning_effort '{item.strip()}'. Use one of: {', '.join(EFFORTS)}."
                         )
+                    continue
+                    """One field is wrong: the model itself is not lost."""
+                entry[field] = item.strip()
+            continue
+        if field == "mode":
+            if isinstance(item, str) and item.strip():
+                if item.strip() not in MODES:
+                    if strict:
+                        raise ValueError(f"unknown mode '{item.strip()}'. Use one of: {', '.join(MODES)}.")
                     continue
                     """One field is wrong: the model itself is not lost."""
                 entry[field] = item.strip()
@@ -237,6 +252,13 @@ def read() -> dict[str, Any]:
             values.pop("set_cache_control")
         else:
             values["set_cache_control"] = mode
+    if "mode" in values:
+        said = str(values["mode"] or "").strip()
+        if said not in MODES:
+            """One field is wrong: the file is read as far as it can be."""
+            values.pop("mode")
+        else:
+            values["mode"] = said
     registry = _registry(values.get("models"))
     if registry:
         values["models"] = registry
@@ -263,6 +285,9 @@ def problem() -> str:
     cache = data.get("set_cache_control")
     if isinstance(cache, str) and cache.strip() and cache.strip() not in CACHE_MODES:
         notes.append(f"the cache control '{cache.strip()}' is not one of: {', '.join(CACHE_MODES)}")
+    said = data.get("mode")
+    if isinstance(said, str) and said.strip() and said.strip() not in MODES:
+        notes.append(f"the mode '{said.strip()}' is not one of: {', '.join(MODES)}")
     registry = data.get("models")
     if isinstance(registry, dict):
         for name, entry in registry.items():
@@ -271,6 +296,9 @@ def problem() -> str:
             effort = entry.get("reasoning_effort")
             if isinstance(effort, str) and effort.strip() and effort.strip() not in EFFORTS:
                 notes.append(f"the reasoning effort of the model '{name}' is not one of: {', '.join(EFFORTS)}")
+            mode = entry.get("mode")
+            if isinstance(mode, str) and mode.strip() and mode.strip() not in MODES:
+                notes.append(f"the mode of the model '{name}' is not one of: {', '.join(MODES)}")
     return "; ".join(notes)
 
 
@@ -434,6 +462,14 @@ def _write_settings(payload: dict) -> Path:
             data["set_cache_control"] = cache.strip()
         else:
             data.pop("set_cache_control", None)
+    said = payload.get("mode")
+    if isinstance(said, str):
+        if said.strip():
+            if said.strip() not in MODES:
+                raise ValueError(f"unknown mode '{said.strip()}'. Use one of: {', '.join(MODES)}.")
+            data["mode"] = said.strip()
+        else:
+            data.pop("mode", None)
     kwargs = payload.get("model_kwargs")
     if isinstance(kwargs, dict):
         check_reserved(kwargs)
@@ -483,5 +519,6 @@ def settings() -> Settings:
         reasoning_effort=str(data.get("reasoning_effort") or ""),
         max_retries=int(retries) if retries is not None else DEFAULTS["max_retries"],
         set_cache_control=str(data.get("set_cache_control") or ""),
+        mode=str(data.get("mode") or ""),
         models=dict(data.get("models") or {}),
     )

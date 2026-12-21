@@ -90,6 +90,12 @@ def test_a_model_of_the_registry_is_written_down(capsys):
     assert "the model cheap is written down" in capsys.readouterr().out
 
 
+def test_the_mode_of_a_model_of_the_registry_is_written_down():
+    main(["model", "cheap", "--model-name", "openai/qwen3.7-text-embedding-flash", "--mode", "embedding"])
+
+    assert config.models()["cheap"]["mode"] == "embedding"
+
+
 def test_a_model_of_the_registry_is_taken_away():
     config.write_model("cheap", {"api_key": "sk-cheap"})
 

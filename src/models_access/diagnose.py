@@ -17,6 +17,7 @@ from models_access.check import check_litellm_config
 from models_access.families import families_path
 from models_access.families import mapping as family_mapping
 from models_access.litellm import litellm_version
+from models_access.prices import mode_of
 from models_access.provider import PROVIDERS, env_var
 from models_access.settings import ModelSettings, effective_for, effective_of, hint, key_of, key_source, key_text
 from models_access.state import state_of, states
@@ -30,7 +31,7 @@ PACKAGE_NAME = "model-access"
 
 @dataclass
 class Settings:
-    """The seven things the access layer needs to know, and nothing else."""
+    """The eight things the access layer needs to know, and nothing else."""
 
     model_name: str = ""
     model_kwargs: dict = field(default_factory=dict)
@@ -40,6 +41,8 @@ class Settings:
     reasoning_effort: str = ""
     max_retries: int = 0
     set_cache_control: str = ""
+    mode: str = ""
+    """What the model does: it chats, it embeds, it reranks."""
     models: dict = field(default_factory=dict)
     """The registry of the models: every model by name, with the fields it knows."""
 
@@ -74,6 +77,7 @@ def view(name: str, resolved: dict, source: str) -> dict[str, Any]:
         "name": name,
         "model_name": str(resolved.get("model_name") or ""),
         "provider": provider,
+        "mode": mode_of(str(resolved.get("model_name") or ""), str(resolved.get("mode") or "")),
         "api_base": str(kwargs.get("api_base") or ""),
         "api_key_set": bool(key),
         "api_key_hint": hint(key),
