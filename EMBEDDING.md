@@ -151,6 +151,31 @@ gateway.total_tokens_in  # the tokens of the call
   asks an embedding model for its vectors. The state of a model is the answer
   of the last try-out: an embedding model that gave its vectors is green.
 
+## The mode of a model belongs to that model
+
+The mode is a field of a model, not of the page: the mode of one model is
+never the mode of another one.
+
+The browser sends a mode only when the user chose one for the model the form
+is about. A form that says nothing about the mode keeps the mode that is
+written down; a form that says that the layer decides takes it away. The
+session model keeps its own mode: the mode of a model of the registry never
+falls on it.
+
+## The rerank of a gateway that speaks the OpenAI protocol
+
+`rerank()` goes through litellm, and litellm knows a few providers of a
+rerank: cohere, voyage, jina, together, and the others of its own list. A
+relay that speaks the OpenAI protocol is not one of them: litellm answers
+`Unsupported provider: openai`, and the layer does not call the relay by
+another way.
+
+A gateway that has a rerank of its own serves it on its own route, outside of
+the OpenAI protocol: the gateway of Qwen, for one, answers a rerank on
+`/api/v1/services/rerank/text-rerank/text-rerank`, with the body of DashScope
+and not the body of the OpenAI protocol. Calling that route is work of its
+own, and it is not done yet: the rerank of such a gateway does not work.
+
 ## The tests
 
 - `embed()` returns one vector per text, in the order of the texts, and the

@@ -348,6 +348,12 @@ def _write_models(data: dict[str, Any], given: Any) -> None:
         old = registry.get(key) if isinstance(registry.get(key), dict) else {}
         given_entry = value if isinstance(value, dict) else {}
         entry = {**old, **_entry(given_entry)}
+        if "mode" in given_entry and not str(given_entry.get("mode") or "").strip():
+            """The mode is given, and it is empty: the layer decides again what the model does.
+
+            The mode of the settings of the session is taken away the same way.
+            """
+            entry.pop("mode", None)
         if old.get("api_key") and "api_key" not in given_entry:
             """The field of its own wins over the old place of `model_kwargs`."""
             entry["api_key"] = old["api_key"]

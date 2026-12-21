@@ -360,7 +360,7 @@ document.getElementById("model-add").addEventListener("click", () => {
   field("model-entry", "");
   field("model-name", "");
   field("model-provider", "");
-  field("model-mode", "");
+  loadMode("");
   field("api-base", "");
   field("api-key", "");
   field("aliases", "");
@@ -370,13 +370,40 @@ document.getElementById("model-add").addEventListener("click", () => {
   form.scrollIntoView({behavior: "smooth", block: "nearest"});
 });
 
+/* The mode belongs to a model: the mode of one model is not the mode of
+   another one. The form shows the mode of the model it is about, and it sends
+   a mode only when the user chose one for that model. */
+const modeSelect = () => document.getElementById("model-mode");
+let modeLoaded = modeSelect().value;
+const modes = new Map();
+document.querySelectorAll("table.models tbody tr").forEach((row) => modes.set(row.dataset.name, row.dataset.mode));
+
+function loadMode(value) {
+  modeLoaded = value;
+  modeSelect().value = value;
+}
+
+document.getElementById("model-entry").addEventListener("input", () => {
+  const name = document.getElementById("model-entry").value.trim();
+  loadMode(modes.has(name) ? modes.get(name) : "");
+});
+
+document.getElementById("model-form").addEventListener("submit", () => {
+  const select = modeSelect();
+  if (select.value === modeLoaded) {
+    /* An unchanged field is not a value: the mode that is written down stays. */
+    select.name = "";
+    select.disabled = true;
+  }
+});
+
 /* A row of the table is a model: its own name, its own address, its own key. */
 function fillForm(row) {
   const field = (id, value) => { document.getElementById(id).value = value; };
   field("model-entry", row.dataset.name);
   field("model-provider", row.dataset.provider);
   field("model-name", row.dataset.model);
-  field("model-mode", row.dataset.mode);
+  loadMode(row.dataset.mode);
   field("api-base", row.dataset.base);
   field("aliases", row.dataset.aliases);
   field("max-retries", row.dataset.retries);
@@ -652,12 +679,13 @@ def _entry(form: dict[str, str], saved: Settings) -> dict:
             entry[field] = value
     if form.get("litellm_config", "").strip():
         entry["litellm_config"] = form["litellm_config"].strip()
-    mode = form.get("mode", "").strip()
-    if mode:
-        entry["mode"] = mode
-    else:
-        """The layer decides what the model does: the declaration is taken away."""
-        entry.pop("mode", None)
+    if "mode" in form:
+        """The mode of the model of the form: the user chose one, or chose that the layer decides.
+
+        A form without a mode says nothing about it: the mode that is written down stays.
+        The mode of one model is not the mode of another one.
+        """
+        entry["mode"] = form["mode"].strip()
     retries = _number(form.get("max_retries", ""))
     if retries is not None:
         entry["max_retries"] = retries
@@ -793,6 +821,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         saved = settings()
         payload = _given(form)
+        if "mode" in form:
+            """The user chose a mode for the model of the session: it is written down.
+
+            An empty mode is a choice too: the layer decides again what the model does.
+            """
+            payload["mode"] = form["mode"].strip()
         base = form.get("api_base", "").strip() or saved.api_base
         if "api_key" not in payload and _another_vendor(_model_of(form, saved), base, saved):
             """A secret belongs to its vendor: the key of the previous vendor is taken away."""

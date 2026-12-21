@@ -281,6 +281,52 @@ def test_a_model_of_the_registry_keeps_the_key_that_is_set(page):
     assert config.models()["cheap"]["api_key"] == "sk-cheap-secret"
 
 
+def test_the_mode_of_a_model_of_the_registry_stays_when_the_form_says_nothing(page):
+    """The form of a model that is not changed says nothing about its mode."""
+    config.write_model("cheap", {"model_name": "qwen3.7-text-embedding-flash", "mode": "embedding"})
+
+    _post(page, {"action": "save", "name": "cheap", "model_name": "qwen3.7-text-embedding-flash"})
+
+    assert config.models()["cheap"]["mode"] == "embedding"
+    """A form without a mode is not a mode that is taken away."""
+
+
+def test_the_mode_of_a_model_of_the_registry_is_taken_away_when_the_user_says_so(page):
+    config.write_model("cheap", {"model_name": "qwen3.7-text-embedding-flash", "mode": "embedding"})
+
+    _post(page, {"action": "save", "name": "cheap", "model_name": "qwen3.7-text-embedding-flash", "mode": ""})
+
+    assert "mode" not in config.models()["cheap"]
+    """An empty mode is a choice: the layer decides again what the model does."""
+
+
+def test_the_mode_of_the_session_is_not_the_mode_of_another_model(page):
+    """The mode of a model of the registry does not fall on the model of the session."""
+    config.write({"model_name": "openai/gpt-4o", "mode": "chat"})
+
+    _post(page, {"action": "save", "name": "cheap", "model_name": "qwen3.7-text-embedding-flash", "mode": "embedding"})
+
+    assert config.read()["mode"] == "chat"
+    """The session keeps the mode it has: the mode of another model is not its mode."""
+
+
+def test_the_mode_of_the_session_is_taken_away_when_the_user_says_so(page):
+    config.write({"model_name": "openai/gpt-4o", "mode": "chat"})
+
+    _post(page, {"action": "save", "model_name": "gpt-4o", "mode": ""})
+
+    assert "mode" not in config.read()
+    """The user says that the layer decides again what the model of the session does."""
+
+
+def test_the_page_sends_a_mode_only_when_the_user_chose_one(page):
+    """The mode of one model is not the mode of another one: the browser knows it."""
+    body = _get(page)
+
+    assert "modeLoaded" in body
+    assert 'addEventListener("submit"' in body
+
+
 def test_a_model_of_the_registry_is_taken_away(page):
     config.write_model("cheap", {"api_key": "sk-cheap-secret"})
 
