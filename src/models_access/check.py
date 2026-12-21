@@ -202,9 +202,7 @@ def _answer_of(report: dict, language: str = "en") -> str:
         return text("answer_rerank", language).format(
             count=report.get("documents", 0), best=str(report.get("best") or "")
         )
-    return text("answer_vectors", language).format(
-        count=report.get("vectors", 0), size=report.get("dimensions", 0)
-    )
+    return text("answer_vectors", language).format(count=report.get("vectors", 0), size=report.get("dimensions", 0))
 
 
 def report_text(report: dict, language: str = "en") -> str:

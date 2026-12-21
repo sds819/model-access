@@ -154,8 +154,11 @@ def test_the_entries_that_cc_switch_has_selected_are_the_ones_of_the_clients(hom
     _installed(home)
     _claude(
         home,
-        {"ANTHROPIC_BASE_URL": "https://relay.test/anthropic", "ANTHROPIC_AUTH_TOKEN": "sk-the-key",
-         "ANTHROPIC_MODEL": "MiniMax-M2.7"},
+        {
+            "ANTHROPIC_BASE_URL": "https://relay.test/anthropic",
+            "ANTHROPIC_AUTH_TOKEN": "sk-the-key",
+            "ANTHROPIC_MODEL": "MiniMax-M2.7",
+        },
     )
     _codex(
         home,

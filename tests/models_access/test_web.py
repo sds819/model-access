@@ -182,7 +182,9 @@ def test_the_page_carries_the_token_that_proves_it(page):
 
 def test_a_request_of_the_page_is_accepted_wherever_the_page_is_shown(page):
     """A window that has no origin of its own is still the page of the user."""
-    status, _ = _post(page, {"action": "save", "name": "cheap", "model_name": "gpt-4o", "token": web.TOKEN}, origin="null")
+    status, _ = _post(
+        page, {"action": "save", "name": "cheap", "model_name": "gpt-4o", "token": web.TOKEN}, origin="null"
+    )
 
     assert status == 200
     assert config.models()["cheap"]["model_name"] == "gpt-4o"
@@ -198,9 +200,7 @@ def test_a_request_with_a_token_that_is_not_the_page_is_refused(page):
 def test_a_name_that_points_here_is_refused_even_with_the_token_of_the_page(page):
     """A name that points at this machine by a rebound DNS is not the page of the user."""
     port = page.rsplit(":", 1)[1]
-    request = urllib.request.Request(
-        page, data=f"model_name=gpt-4o&token={web.TOKEN}".encode(), method="POST"
-    )
+    request = urllib.request.Request(page, data=f"model_name=gpt-4o&token={web.TOKEN}".encode(), method="POST")
     request.add_header("Host", f"evil.example.com:{port}")
     request.add_header("Origin", f"http://evil.example.com:{port}")
 
@@ -580,7 +580,7 @@ def test_the_rows_of_cc_switch_are_read_only(page, cc_switch):
     """The layer shows what cc-switch has selected: it does not write the files of it."""
     body = _get(page)
 
-    row = body[body.index('data-name="cc-switch:anthropic"'):]
+    row = body[body.index('data-name="cc-switch:anthropic"') :]
     row = row[: row.index("</tr>")]
     assert "fillForm" not in row
     assert "removeModel" not in row
@@ -608,7 +608,6 @@ def test_the_try_out_of_a_row_of_cc_switch_goes_to_the_relay_it_has_selected(pag
 
     assert status == 200
     assert "model: anthropic/MiniMax-M2.7" in body
-
 
 
 def test_the_answer_of_the_test_has_a_window_of_its_own(page):
@@ -711,7 +710,13 @@ def test_the_key_that_is_written_is_kept_when_the_vendor_changes(page):
 
     _post(
         page,
-        {"action": "save", "name": "cheap", "provider": "deepseek", "model_name": "deepseek-chat", "api_key": "sk-deepseek"},
+        {
+            "action": "save",
+            "name": "cheap",
+            "provider": "deepseek",
+            "model_name": "deepseek-chat",
+            "api_key": "sk-deepseek",
+        },
     )
 
     assert config.models()["cheap"]["api_key"] == "sk-deepseek"

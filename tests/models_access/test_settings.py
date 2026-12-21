@@ -348,9 +348,7 @@ def test_the_mode_of_the_model_is_carried():
 
 
 def test_an_entry_has_the_mode_of_its_own():
-    effective = effective_for(
-        "cheap", Model(model_name="openai/gpt-4o", mode="chat"), {"mode": "embedding"}
-    )
+    effective = effective_for("cheap", Model(model_name="openai/gpt-4o", mode="chat"), {"mode": "embedding"})
 
     assert effective["mode"] == "embedding"
     """The mode of an entry is the mode of that model, not the mode of the session."""

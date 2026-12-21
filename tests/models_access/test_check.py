@@ -160,7 +160,10 @@ def test_a_model_that_reranks_is_asked_for_the_documents():
         def rerank(self, query, documents, **kwargs):
             self.documents.extend(documents)
             return Ranking(
-                results=[Reranked(index=0, score=0.9, document="the best"), Reranked(index=1, score=0.1, document="the other")],
+                results=[
+                    Reranked(index=0, score=0.9, document="the best"),
+                    Reranked(index=1, score=0.1, document="the other"),
+                ],
                 cost=0.25,
                 tokens=11,
             )

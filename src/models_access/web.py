@@ -522,9 +522,7 @@ def _providers(selected: str, current: Settings, language: str) -> str:
 
 def _modes(selected: str, language: str) -> str:
     """The modes of a model: what it does, or what the layer thinks it does."""
-    options = [
-        f'<option value=""{" selected" if not selected else ""}>{text("mode_layer", language)}</option>'
-    ]
+    options = [f'<option value=""{" selected" if not selected else ""}>{text("mode_layer", language)}</option>']
     options += [
         f'<option value="{mode}"{" selected" if mode == selected else ""}>'
         f"{html.escape(text(MODE_CHOICES[mode], language))}</option>"
