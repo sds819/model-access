@@ -88,8 +88,10 @@ and the layer decides when nothing is said. The retries come up with the three
 of the layer.
 **Save** writes the model down, **Test** tries it out and writes nothing but
 the state, **Add** empties the form for a new model, **Edit** fills it with a
-row, **Delete** takes a model away. A key is never shown: the field is a
-password field and comes up empty, and the page says where the key comes from.
+row, **Delete** takes a model away. A name that is changed renames the model:
+the name it had is taken away, and what the model was stays. A key is never
+shown: the field is a password field and comes up empty, and the page says
+where the key comes from.
 
 The whole story of the page, and of every field of it, is in
 `src/models_access/README.md`.

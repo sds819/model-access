@@ -293,6 +293,53 @@ def test_a_model_of_the_registry_is_written_down(page):
     }
 
 
+def test_a_model_of_the_registry_that_is_renamed_keeps_what_it_was(page):
+    """The registry holds the configuration of the models: a name that is changed is changed."""
+    config.write_model("cheap", {"model_name": "deepseek/deepseek-chat", "api_key": "sk-cheap-secret"})
+
+    _post(
+        page,
+        {
+            "action": "save",
+            "name": "dearer",
+            "old_name": "cheap",
+            "provider": "deepseek",
+            "model_name": "deepseek-chat",
+        },
+    )
+
+    assert "cheap" not in config.models()
+    """The name it had is taken away: the model is not there twice."""
+    assert config.models()["dearer"]["api_key"] == "sk-cheap-secret"
+    """The model that is renamed keeps what it was, its key above all."""
+
+
+def test_a_model_of_the_registry_that_keeps_its_name_keeps_its_entry(page):
+    config.write_model("cheap", {"model_name": "deepseek/deepseek-chat"})
+
+    _post(
+        page,
+        {
+            "action": "save",
+            "name": "cheap",
+            "old_name": "cheap",
+            "provider": "deepseek",
+            "model_name": "deepseek-chat",
+        },
+    )
+
+    assert list(config.models()) == ["cheap"]
+    """A model that is not renamed is not taken away and written again."""
+
+
+def test_the_page_carries_the_name_that_a_model_had(page):
+    """The browser tells the server the name a model had: that is how a rename is one."""
+    body = _get(page)
+
+    assert 'id="model-old-name"' in body
+    assert "old_name" in body
+
+
 def test_the_mode_of_a_model_of_the_registry_is_written_down(page):
     status, body = _post(
         page,

@@ -251,6 +251,7 @@ PAGE = Template(
   <h1>$t_settings</h1>
   <form id="model-form" method="post">
     <input type="hidden" name="token" value="$token">
+    <input type="hidden" id="model-old-name" name="old_name" value="">
     <label>$t_label_registry
       <input id="model-entry" name="name" value="" placeholder="$t_placeholder_registry">
       <small class="source">$t_hint_registry</small>
@@ -381,6 +382,7 @@ document.getElementById("model-add").addEventListener("click", () => {
   form.reset();
   const field = (id, value) => { document.getElementById(id).value = value; };
   field("model-entry", "");
+  field("model-old-name", "");
   field("model-name", "");
   field("model-provider", "");
   loadMode("");
@@ -425,6 +427,7 @@ document.getElementById("model-form").addEventListener("submit", () => {
 function fillForm(row) {
   const field = (id, value) => { document.getElementById(id).value = value; };
   field("model-entry", row.dataset.name);
+  field("model-old-name", row.dataset.name);
   field("model-provider", row.dataset.provider);
   field("model-name", row.dataset.model);
   loadMode(row.dataset.mode);
@@ -704,14 +707,18 @@ def _another_vendor(given: str, base: str, saved: Settings) -> bool:
     return bool(old) and bool(new) and old != new
 
 
-def _entry(form: dict[str, str], saved: Settings) -> dict:
+def _entry(form: dict[str, str], saved: Settings, source: str = "") -> dict:
     """The fields of a model of the registry, as the form says them.
 
     An empty field is not a value: the field that is written down stays.
     A key belongs to its vendor: the key of a model of another vendor is not kept.
+
+    The source is the name the model had when the form was filled in: a model
+    that is renamed keeps what it was — its key above all — and is written down
+    under its new name.
     """
     name = form.get("name", "").strip()
-    entry = dict((saved.models or {}).get(name) or {})
+    entry = dict((saved.models or {}).get(source or name) or {})
     old_name = str(entry.get("model_name") or name)
     old_base = str(entry.get("api_base") or "")
     old_key = str(entry.get("api_key") or "")
@@ -856,18 +863,29 @@ class Handler(BaseHTTPRequestHandler):
             self._page({}, text("msg_taken", language).format(path=path))
             return
         name = form.get("name", "").strip()
+        source = form.get("old_name", "").strip()
         if name:
             """A name in the registry: the model is one of the models of the layer."""
-            entry = _entry(form, settings())
+            entry = _entry(form, settings(), source)
             if not entry:
                 """A model without a field is not a model: the page says so."""
                 self._page({}, text("msg_no_model", language).format(name=name))
                 return
             path = write_model(name, entry)
+            if source and source != name:
+                """The model was renamed: the name it had is taken away.
+
+                The registry holds the configuration of the models; the name of
+                a model is the label of it, and a label that is changed is
+                changed — not copied under a second name.
+                """
+                delete_model(source)
             self._page({}, text("msg_saved", language).format(path=path))
             return
         saved = settings()
         payload = _given(form)
+        payload.pop("old_name", None)
+        """The name a model had is not a setting of the model of the session."""
         if "mode" in form:
             """The user chose a mode for the model of the session: it is written down.
 

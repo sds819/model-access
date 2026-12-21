@@ -160,7 +160,7 @@ Every model is configured by the form below the table. The fields:
 
 | field | what it means |
 |---|---|
-| **Name in the registry** | the name the routing uses. An empty name means the model of the session. A name that is not written down yet is a new model of the registry. |
+| **Name in the registry** | the name the routing uses. An empty name means the model of the session. A name that is not written down yet is a new model of the registry. A name that is changed renames the model: the name it had is taken away. |
 | **Provider** | the vendor of the model. The backend puts it in front of the name: `openai` + `gpt-4o` is `openai/gpt-4o`. |
 | **Model name** | the name of the model on its own, without the provider. A name that is in the file of the aliases keeps its own name, aliases do not carry a provider. |
 | **API base** | the address of the endpoint: `https://api.deepseek.com`, or a relay of your own. |
@@ -176,7 +176,7 @@ The buttons:
 | **Save** | writes the model down, in `~/.model-access/settings.yaml`. Nothing else is touched: a setting that is not in the form keeps its value. |
 | **Test** | tries the model out, with the settings of the form. It writes no setting, but it does write the state of the model. |
 | **Add** | empties the form, so that a new model can be written in it. The retries come up with the three of the layer, and the mode comes up with what the layer decides. |
-| **Edit** | fills the form with that row, so that a model can be changed. |
+| **Edit** | fills the form with that row, so that a model can be changed. The name the model had comes with it, so that a name that is changed renames the model instead of copying it. |
 | **Delete** | takes a model of the registry away. The model of the session cannot be deleted. |
 | **Family relations** | opens a window with the relations of the families: the beginning of the name of a model says its vendor. A relation may be written, changed or taken away there, and the relations that come with the layer may be brought in — nothing is taken away. |
 
