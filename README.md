@@ -83,9 +83,9 @@ The page shows a table of the models the layer knows — the model of the
 session first, then the models of the registry — with a form below it. The
 fields of the form are the name in the registry, the provider, the model name,
 the mode, the API base, the API key, the number of retries and the file of the
-aliases. The mode comes up with what the model is: a name of an embedding says
-it embeds, and a name of a reranking says it reranks. The retries come up with
-the three of the layer.
+aliases. The mode is the user's to say — it chats, it embeds, or it reranks —
+and the layer decides when nothing is said. The retries come up with the three
+of the layer.
 **Save** writes the model down, **Test** tries it out and writes nothing but
 the state, **Add** empties the form for a new model, **Edit** fills it with a
 row, **Delete** takes a model away. A key is never shown: the field is a

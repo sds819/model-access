@@ -30,7 +30,7 @@ from models_access.config import delete_model, settings, settings_path, write, w
 from models_access.diagnose import Settings, effective, status, view
 from models_access.env import load_env
 from models_access.i18n import TEXT, language_of, text
-from models_access.prices import MODES, NAME_MODES, mode_of_name
+from models_access.prices import MODES
 from models_access.provider import PROVIDERS, provider_of
 from models_access.settings import effective_for, join_name, key_hint_text, key_text, safe_error, secret_of, split
 from models_access.state import set_state, states
@@ -383,7 +383,7 @@ document.getElementById("model-add").addEventListener("click", () => {
   field("model-entry", "");
   field("model-name", "");
   field("model-provider", "");
-  loadMode("", "");
+  loadMode("");
   field("api-base", "");
   field("api-key", "");
   field("aliases", "");
@@ -395,43 +395,22 @@ document.getElementById("model-add").addEventListener("click", () => {
 
 /* The mode belongs to a model: the mode of one model is not the mode of
    another one. The form shows the mode that is written down for the model it
-   is about, or the mode that the name of the model says, and it sends a mode
-   only when that mode is not the one that is written down. */
+   is about, and it sends a mode only when the user chose one for that model. */
 const modeSelect = () => document.getElementById("model-mode");
 const modeRows = new Map();
-document.querySelectorAll("table.models tbody tr").forEach((row) => {
-  modeRows.set(row.dataset.name, {mode: row.dataset.mode, model: row.dataset.model});
-});
-
-/* The mode a name says: the name of an embedding says it embeds, and the name
-   of a reranking says it reranks. The words come from the layer. */
-const modeWords = $mode_words;
-
-function saidMode(name) {
-  const said = String(name || "").toLowerCase();
-  for (const [word, mode] of modeWords) {
-    if (said.includes(word)) return mode;
-  }
-  return "";
-}
+document.querySelectorAll("table.models tbody tr").forEach((row) => modeRows.set(row.dataset.name, row.dataset.mode));
 
 let modeLoaded = "$mode_written";
 
-function loadMode(written, model) {
-  modeLoaded = written || "";
-  modeSelect().value = modeLoaded || saidMode(model);
+function loadMode(value) {
+  modeLoaded = value || "";
+  modeSelect().value = modeLoaded;
 }
 
-/* The mode of the model of the form: the one that is written down for it, or
-   the one that its name says. */
-function refreshMode() {
-  const row = modeRows.get(document.getElementById("model-entry").value.trim());
-  const model = document.getElementById("model-name").value.trim() || (row ? row.model : "");
-  loadMode(row ? row.mode : "", model);
-}
-
-document.getElementById("model-entry").addEventListener("input", refreshMode);
-document.getElementById("model-name").addEventListener("input", refreshMode);
+document.getElementById("model-entry").addEventListener("input", () => {
+  const name = document.getElementById("model-entry").value.trim();
+  loadMode(modeRows.has(name) ? modeRows.get(name) : "");
+});
 
 document.getElementById("model-form").addEventListener("submit", () => {
   const select = modeSelect();
@@ -448,7 +427,7 @@ function fillForm(row) {
   field("model-entry", row.dataset.name);
   field("model-provider", row.dataset.provider);
   field("model-name", row.dataset.model);
-  loadMode(row.dataset.mode, row.dataset.model);
+  loadMode(row.dataset.mode);
   field("api-base", row.dataset.base);
   field("aliases", row.dataset.aliases);
   field("max-retries", row.dataset.retries);
@@ -538,7 +517,9 @@ def _providers(selected: str, current: Settings, language: str) -> str:
 
 def _modes(selected: str, language: str) -> str:
     """The modes of a model: what it does, or what the layer thinks it does."""
-    options = [f'<option value="">{text("mode_layer", language)}</option>']
+    options = [
+        f'<option value=""{" selected" if not selected else ""}>{text("mode_layer", language)}</option>'
+    ]
     options += [
         f'<option value="{mode}"{" selected" if mode == selected else ""}>'
         f"{html.escape(text(MODE_CHOICES[mode], language))}</option>"
@@ -559,25 +540,13 @@ def _written_mode(current: Settings, form: dict[str, str]) -> str:
 
     A model of the registry has a mode of its own; the model of the session has
     the mode of the session. A model that says nothing has no mode: the layer
-    decides what it does.
+    decides what it does, and the user may say it in the form.
     """
     name = form.get("name", "").strip()
     if name:
         entry = (current.models or {}).get(name) or {}
         return str(entry.get("mode") or "").strip()
     return str(current.mode or "").strip()
-
-
-def _default_mode(current: Settings, form: dict[str, str]) -> str:
-    """The mode the form shows: the one that is written down, or the one the name says.
-
-    The name of a model says what it does when nothing else says it: a name of
-    an embedding says it embeds, and a name of a reranking says it reranks.
-    """
-    written = _written_mode(current, form)
-    if written:
-        return written
-    return mode_of_name(_model_of(form, current))
 
 
 def _family_providers() -> str:
@@ -1050,9 +1019,8 @@ class Handler(BaseHTTPRequestHandler):
             problem=html.escape(config.problem()),
             rows=_rows(current, language),
             providers=_providers(provider, current, language),
-            modes=_modes(_default_mode(current, form), language),
+            modes=_modes(_written_mode(current, form), language),
             mode_written=_written_mode(current, form),
-            mode_words=json.dumps([list(pair) for pair in NAME_MODES]),
             default_retries=str(DEFAULT_RETRIES),
             model=html.escape(name),
             api_base=html.escape(current.api_base),

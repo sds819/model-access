@@ -364,37 +364,23 @@ def test_the_page_sends_a_mode_only_when_the_user_chose_one(page):
     assert 'addEventListener("submit"' in body
 
 
-def test_the_page_shows_the_mode_that_the_name_of_the_model_says(page):
-    """A model that embeds says it in its name: the page says it too."""
+def test_the_page_leaves_the_mode_to_the_user(page):
+    """The name of a model says nothing: the user says what the model does."""
     config.write({"model_name": "openai/qwen3.7-text-embedding-flash"})
 
     body = _get(page)
 
+    assert '<option value="" selected>the layer decides</option>' in body
+    assert '<option value="embedding">' in body
+    assert '<option value="rerank">' in body
+
+
+def test_the_page_shows_the_mode_that_is_written_down(page):
+    config.write({"model_name": "openai/qwen3.7-text-embedding-flash", "mode": "embedding"})
+
+    body = _get(page)
+
     assert '<option value="embedding" selected>' in body
-
-
-def test_the_page_shows_the_mode_of_a_reranking(page):
-    config.write({"model_name": "cohere/rerank-multilingual-v3.0"})
-
-    body = _get(page)
-
-    assert '<option value="rerank" selected>' in body
-
-
-def test_the_mode_that_is_written_down_wins_over_the_name(page):
-    """What the user wrote down is what the model does: the name says nothing more."""
-    config.write({"model_name": "openai/qwen3.7-text-embedding-flash", "mode": "chat"})
-
-    body = _get(page)
-
-    assert '<option value="chat" selected>' in body
-
-
-def test_the_browser_knows_the_words_that_say_a_mode(page):
-    """The words come from the layer: the page and the layer say the same thing."""
-    body = _get(page)
-
-    assert 'const modeWords = [["embedding", "embedding"], ["embed-", "embedding"], ["rerank", "rerank"]];' in body
 
 
 def test_the_page_offers_the_retries_of_the_layer(page):

@@ -165,7 +165,7 @@ Every model is configured by the form below the table. The fields:
 | **Model name** | the name of the model on its own, without the provider. A name that is in the file of the aliases keeps its own name, aliases do not carry a provider. |
 | **API base** | the address of the endpoint: `https://api.deepseek.com`, or a relay of your own. |
 | **API key** | the key of the model. The field is a password field and comes up empty: an empty field keeps the key that is set, and the page says where the key comes from. A key belongs to its vendor: when the model of the form is of another vendor, the key of the previous vendor is taken away. |
-| **Mode** | what the model does: it chats, it embeds, or it reranks. The mode that is written down comes first; when nothing is written down, the name of the model says it — a name of an embedding says it embeds, and a name of a reranking says it reranks. |
+| **Mode** | what the model does: it chats, it embeds, or it reranks. The mode that is written down comes up in the field; when nothing is written down, the layer decides what the model does, and the user may say it here. |
 | **Max retries** | how many times a call is tried. The field comes up with 3, the default of the layer. |
 | **Aliases** | the file of the aliases of litellm: a file that names models that are not the ones of the vendor. |
 
@@ -175,7 +175,7 @@ The buttons:
 |---|---|
 | **Save** | writes the model down, in `~/.model-access/settings.yaml`. Nothing else is touched: a setting that is not in the form keeps its value. |
 | **Test** | tries the model out, with the settings of the form. It writes no setting, but it does write the state of the model. |
-| **Add** | empties the form, so that a new model can be written in it. The retries come up with the three of the layer, and the mode follows the name of the model that is written in it. |
+| **Add** | empties the form, so that a new model can be written in it. The retries come up with the three of the layer, and the mode comes up with what the layer decides. |
 | **Edit** | fills the form with that row, so that a model can be changed. |
 | **Delete** | takes a model of the registry away. The model of the session cannot be deleted. |
 | **Family relations** | opens a window with the relations of the families: the beginning of the name of a model says its vendor. A relation may be written, changed or taken away there, and the relations that come with the layer may be brought in — nothing is taken away. |
