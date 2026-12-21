@@ -684,38 +684,56 @@ def _switched_entry(name: str) -> dict[str, str]:
     return {}
 
 
+def _configured(current: Settings) -> bool:
+    """Whether the layer has a model of the session that is written down.
+
+    The page is a page of configuration: a session model that is not written
+    down is no model at all, and the table has nothing to say of it.
+    """
+    return bool(
+        str(current.model_name or "").strip()
+        or str(current.api_base or "").strip()
+        or str(current.api_key or "").strip()
+    )
+
+
 def _rows(current: Settings, language: str) -> str:
     """The table of the models: the model of the session first, then the ones of the registry.
 
-    The row of the session carries the settings of the session. A row of the
-    registry carries the fields of its entry: what is written down, not what it
-    inherits, so that saving it does not write more than the user wrote. The
-    rows of cc-switch carry what it has selected: they are read only.
+    The row of the session comes only when the session has a model that is
+    written down: the page is a page of configuration, and a model that is not
+    configured is no model. A row of the registry carries the fields of its
+    entry: what is written down, not what it inherits, so that saving it does
+    not write more than the user wrote. The rows of cc-switch carry what it
+    has selected: they are read only.
     """
     provider, name = split(current.model_name)
     session = view(current.model_name, effective(current), "session")
     known = states()
-    rows = [
-        _row(
-            {
-                "name": "",
-                "label": current.model_name,
-                "shown": current.model_name,
-                "model": name,
-                "provider": provider,
-                "base": current.api_base,
-                "address": str(session.get("api_base") or ""),
-                "aliases": current.litellm_config,
-                "retries": str(current.max_retries),
-                "mode": current.mode,
-                "key": key_text(session, language),
-                "key_short": key_hint_text(session, language),
-                "state": known.get(current.model_name),
-                "state_key": current.model_name,
-            },
-            language,
+    rows = []
+    if _configured(current):
+        label = str(current.model_name or "") or str(session.get("model_name") or "")
+        rows.append(
+            _row(
+                {
+                    "name": "",
+                    "label": label,
+                    "shown": label,
+                    "model": name,
+                    "provider": provider,
+                    "base": current.api_base,
+                    "address": str(session.get("api_base") or ""),
+                    "aliases": current.litellm_config,
+                    "retries": str(current.max_retries),
+                    "mode": current.mode,
+                    "key": key_text(session, language),
+                    "key_short": key_hint_text(session, language),
+                    "state": known.get(current.model_name),
+                    "state_key": current.model_name,
+                },
+                language,
+            )
         )
-    ]
     rows += [_switcher_row(entry, language) for entry in switched_entries()]
     for entry_name in sorted(current.models or {}):
         entry = current.models[entry_name] or {}

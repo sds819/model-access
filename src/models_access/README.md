@@ -143,8 +143,11 @@ are accepted.
 A table of the models the layer knows, and a form below it.
 
 The first row is **the model of the session**: the model that is used when the
-caller names none. The other rows are the models of the registry. Every row
-shows the name, the model it stands for, the address, the key and the **state**.
+caller names none. It comes only when the layer has a model of the session that
+is written down: the page is a page of configuration, and a model that is not
+configured is no model. The other rows are the models of the registry. Every
+row shows the name, the model it stands for, the address, the key and the
+**state**.
 
 The state is the answer of the last try-out of that model: green ✔ when it
 answered, red × when it did not, gray - when nobody tried it out. The states

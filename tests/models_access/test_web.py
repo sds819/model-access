@@ -572,6 +572,22 @@ def test_the_page_has_no_row_of_cc_switch_when_it_is_not_installed(page):
     assert "cc-switch:" not in body
 
 
+def test_the_page_has_no_row_of_the_session_when_nothing_is_written_down(page):
+    """The page is a page of configuration: a model that is not configured is no model."""
+    body = _get(page)
+
+    assert 'data-name=""' not in body
+
+
+def test_the_page_shows_the_row_of_the_session_when_a_model_is_written_down(page):
+    config.write({"model_name": "anthropic/MiniMax-M2.7"})
+
+    body = _get(page)
+
+    assert 'data-name=""' in body
+    assert "anthropic/MiniMax-M2.7" in body
+
+
 def test_the_try_out_of_a_row_of_cc_switch_goes_to_the_relay_it_has_selected(page, cc_switch):
     status, body = _post(f"{page}/test-row", {"name": "cc-switch:anthropic"})
 
