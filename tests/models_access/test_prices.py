@@ -39,6 +39,15 @@ def test_the_name_of_a_model_says_what_it_does():
     """A name that says nothing says nothing: the layer asks the table again."""
 
 
+def test_the_words_of_a_name_are_whole_ones():
+    """A name says what it does by a word of it, not by a piece of a word."""
+    assert prices.mode_of_name("openai/qwen3.7-text-rerank") == "rerank"
+    assert prices.mode_of_name("some/reranker-model") == "rerank"
+    assert prices.mode_of_name("some/embeddings-model") == "embedding"
+    assert prices.mode_of_name("some/embeddable") == ""
+    """A piece of a word says nothing: the layer asks the table again."""
+
+
 def test_the_price_is_known_without_importing_litellm():
     """The import of litellm takes seconds: the money is not worth it."""
     script = (

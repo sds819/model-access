@@ -394,7 +394,7 @@ def test_the_browser_knows_the_words_that_say_a_mode(page):
     """The words come from the layer: the page and the layer say the same thing."""
     body = _get(page)
 
-    assert 'const modeWords = [["rerank", "rerank"], ["embed", "embedding"]];' in body
+    assert 'const modeWords = [["embedding", "embedding"], ["embed-", "embedding"], ["rerank", "rerank"]];' in body
 
 
 def test_the_page_offers_the_retries_of_the_layer(page):

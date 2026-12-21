@@ -28,12 +28,16 @@ RERANK = "rerank"
 MODES = (CHAT, EMBEDDING, RERANK)
 """The modes of a model: the layer knows no other."""
 
-NAME_MODES = (("rerank", RERANK), ("embed", EMBEDDING))
+NAME_MODES = (("embedding", EMBEDDING), ("embed-", EMBEDDING), ("rerank", RERANK))
 """The words of a name that say what a model does.
 
 The table of the prices knows most of the models of litellm; the models of a
 gateway are not in it. The name of such a model says it: a name of an
 embedding says it embeds, and a name of a reranking says it reranks.
+
+The words are whole ones: `embedding` says an embedding, `embed-` says the
+embeddings of Cohere, and `rerank` says a reranking — `reranker` and
+`rerank` are the same word.
 """
 
 
