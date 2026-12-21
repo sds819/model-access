@@ -364,6 +364,57 @@ def test_the_page_sends_a_mode_only_when_the_user_chose_one(page):
     assert 'addEventListener("submit"' in body
 
 
+def test_the_page_shows_the_mode_that_the_name_of_the_model_says(page):
+    """A model that embeds says it in its name: the page says it too."""
+    config.write({"model_name": "openai/qwen3.7-text-embedding-flash"})
+
+    body = _get(page)
+
+    assert '<option value="embedding" selected>' in body
+
+
+def test_the_page_shows_the_mode_of_a_reranking(page):
+    config.write({"model_name": "cohere/rerank-multilingual-v3.0"})
+
+    body = _get(page)
+
+    assert '<option value="rerank" selected>' in body
+
+
+def test_the_mode_that_is_written_down_wins_over_the_name(page):
+    """What the user wrote down is what the model does: the name says nothing more."""
+    config.write({"model_name": "openai/qwen3.7-text-embedding-flash", "mode": "chat"})
+
+    body = _get(page)
+
+    assert '<option value="chat" selected>' in body
+
+
+def test_the_browser_knows_the_words_that_say_a_mode(page):
+    """The words come from the layer: the page and the layer say the same thing."""
+    body = _get(page)
+
+    assert 'const modeWords = [["rerank", "rerank"], ["embed", "embedding"]];' in body
+
+
+def test_the_page_offers_the_retries_of_the_layer(page):
+    """Three retries when nothing is said about the number of them."""
+    body = _get(page)
+
+    assert 'name="max_retries" type="number" min="0" max="20" value="3"' in body
+    assert 'const defaultRetries = "3";' in body
+
+
+def test_the_retries_of_a_model_of_the_registry_are_the_ones_of_the_layer(page):
+    config.write_model("cheap", {"model_name": "deepseek/deepseek-chat"})
+    config.write_model("other", {"model_name": "deepseek/deepseek-reasoner", "max_retries": 5})
+
+    body = _get(page)
+
+    assert 'data-retries="3"' in body
+    assert 'data-retries="5"' in body
+
+
 def test_a_model_of_the_registry_is_taken_away(page):
     config.write_model("cheap", {"api_key": "sk-cheap-secret"})
 

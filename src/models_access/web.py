@@ -30,7 +30,7 @@ from models_access.config import delete_model, settings, settings_path, write, w
 from models_access.diagnose import Settings, effective, status, view
 from models_access.env import load_env
 from models_access.i18n import TEXT, language_of, text
-from models_access.prices import MODES
+from models_access.prices import MODES, NAME_MODES, mode_of_name
 from models_access.provider import PROVIDERS, provider_of
 from models_access.settings import effective_for, join_name, key_hint_text, key_text, safe_error, secret_of, split
 from models_access.state import set_state, states
@@ -40,6 +40,9 @@ MODE_CHOICES = {
     "embedding": "mode_embedding_choice",
     "rerank": "mode_rerank_choice",
 }
+
+DEFAULT_RETRIES = config.DEFAULTS["max_retries"]
+"""The number of retries a model has when nothing is said about it."""
 
 TOKEN = secrets.token_urlsafe(32)
 """The proof that a request comes from the page of this process.
@@ -326,6 +329,9 @@ PAGE = Template(
    that the page makes itself carry it; a page of another site cannot. */
 const pageToken = "$token";
 
+/* The number of retries a model has when nothing is said about it. */
+const defaultRetries = "$default_retries";
+
 /* The answer of a try-out has a window of its own: the table does not grow
    under it, and the page does not move while the model is called. */
 function showResult(text) {
@@ -377,33 +383,55 @@ document.getElementById("model-add").addEventListener("click", () => {
   field("model-entry", "");
   field("model-name", "");
   field("model-provider", "");
-  loadMode("");
+  loadMode("", "");
   field("api-base", "");
   field("api-key", "");
   field("aliases", "");
-  field("max-retries", "");
+  field("max-retries", defaultRetries);
   document.getElementById("config-message").textContent = "$t_js_new_model";
   document.getElementById("model-entry").focus();
   form.scrollIntoView({behavior: "smooth", block: "nearest"});
 });
 
 /* The mode belongs to a model: the mode of one model is not the mode of
-   another one. The form shows the mode of the model it is about, and it sends
-   a mode only when the user chose one for that model. */
+   another one. The form shows the mode that is written down for the model it
+   is about, or the mode that the name of the model says, and it sends a mode
+   only when that mode is not the one that is written down. */
 const modeSelect = () => document.getElementById("model-mode");
-let modeLoaded = modeSelect().value;
-const modes = new Map();
-document.querySelectorAll("table.models tbody tr").forEach((row) => modes.set(row.dataset.name, row.dataset.mode));
+const modeRows = new Map();
+document.querySelectorAll("table.models tbody tr").forEach((row) => {
+  modeRows.set(row.dataset.name, {mode: row.dataset.mode, model: row.dataset.model});
+});
 
-function loadMode(value) {
-  modeLoaded = value;
-  modeSelect().value = value;
+/* The mode a name says: the name of an embedding says it embeds, and the name
+   of a reranking says it reranks. The words come from the layer. */
+const modeWords = $mode_words;
+
+function saidMode(name) {
+  const said = String(name || "").toLowerCase();
+  for (const [word, mode] of modeWords) {
+    if (said.includes(word)) return mode;
+  }
+  return "";
 }
 
-document.getElementById("model-entry").addEventListener("input", () => {
-  const name = document.getElementById("model-entry").value.trim();
-  loadMode(modes.has(name) ? modes.get(name) : "");
-});
+let modeLoaded = "$mode_written";
+
+function loadMode(written, model) {
+  modeLoaded = written || "";
+  modeSelect().value = modeLoaded || saidMode(model);
+}
+
+/* The mode of the model of the form: the one that is written down for it, or
+   the one that its name says. */
+function refreshMode() {
+  const row = modeRows.get(document.getElementById("model-entry").value.trim());
+  const model = document.getElementById("model-name").value.trim() || (row ? row.model : "");
+  loadMode(row ? row.mode : "", model);
+}
+
+document.getElementById("model-entry").addEventListener("input", refreshMode);
+document.getElementById("model-name").addEventListener("input", refreshMode);
 
 document.getElementById("model-form").addEventListener("submit", () => {
   const select = modeSelect();
@@ -420,7 +448,7 @@ function fillForm(row) {
   field("model-entry", row.dataset.name);
   field("model-provider", row.dataset.provider);
   field("model-name", row.dataset.model);
-  loadMode(row.dataset.mode);
+  loadMode(row.dataset.mode, row.dataset.model);
   field("api-base", row.dataset.base);
   field("aliases", row.dataset.aliases);
   field("max-retries", row.dataset.retries);
@@ -517,6 +545,39 @@ def _modes(selected: str, language: str) -> str:
         for mode in MODES
     ]
     return "".join(options)
+
+
+def _retries(given: object) -> str:
+    """The number of retries of a model: what is written down, or the default."""
+    if given is None or not str(given).strip():
+        return str(DEFAULT_RETRIES)
+    return str(given)
+
+
+def _written_mode(current: Settings, form: dict[str, str]) -> str:
+    """The mode that is written down for the model of the form.
+
+    A model of the registry has a mode of its own; the model of the session has
+    the mode of the session. A model that says nothing has no mode: the layer
+    decides what it does.
+    """
+    name = form.get("name", "").strip()
+    if name:
+        entry = (current.models or {}).get(name) or {}
+        return str(entry.get("mode") or "").strip()
+    return str(current.mode or "").strip()
+
+
+def _default_mode(current: Settings, form: dict[str, str]) -> str:
+    """The mode the form shows: the one that is written down, or the one the name says.
+
+    The name of a model says what it does when nothing else says it: a name of
+    an embedding says it embeds, and a name of a reranking says it reranks.
+    """
+    written = _written_mode(current, form)
+    if written:
+        return written
+    return mode_of_name(_model_of(form, current))
 
 
 def _family_providers() -> str:
@@ -630,7 +691,7 @@ def _rows(current: Settings, language: str) -> str:
                     "base": str(entry.get("api_base") or ""),
                     "address": str(found.get("api_base") or ""),
                     "aliases": str(entry.get("litellm_config") or ""),
-                    "retries": str(entry.get("max_retries") or ""),
+                    "retries": _retries(entry.get("max_retries")),
                     "mode": str(entry.get("mode") or ""),
                     "key": key_text(found, language),
                     "key_short": key_hint_text(found, language),
@@ -989,7 +1050,10 @@ class Handler(BaseHTTPRequestHandler):
             problem=html.escape(config.problem()),
             rows=_rows(current, language),
             providers=_providers(provider, current, language),
-            modes=_modes(current.mode, language),
+            modes=_modes(_default_mode(current, form), language),
+            mode_written=_written_mode(current, form),
+            mode_words=json.dumps([list(pair) for pair in NAME_MODES]),
+            default_retries=str(DEFAULT_RETRIES),
             model=html.escape(name),
             api_base=html.escape(current.api_base),
             key=html.escape(key_text(report["model"], language)),

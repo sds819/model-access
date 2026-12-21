@@ -29,6 +29,16 @@ def test_the_user_says_what_a_model_does():
     """A mode that is not a mode says nothing: the table has the last word."""
 
 
+def test_the_name_of_a_model_says_what_it_does():
+    """The table of the prices does not know the models of a gateway: the name does."""
+    assert prices.mode_of_name("openai/qwen3.7-text-embedding-flash") == "embedding"
+    assert prices.mode_of_name("cohere/embed-english-v3.0") == "embedding"
+    assert prices.mode_of_name("cohere/rerank-multilingual-v3.0") == "rerank"
+    assert prices.mode_of_name("voyage/rerank-2") == "rerank"
+    assert prices.mode_of_name("openai/gpt-4o") == ""
+    """A name that says nothing says nothing: the layer asks the table again."""
+
+
 def test_the_price_is_known_without_importing_litellm():
     """The import of litellm takes seconds: the money is not worth it."""
     script = (

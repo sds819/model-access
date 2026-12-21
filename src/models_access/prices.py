@@ -28,6 +28,14 @@ RERANK = "rerank"
 MODES = (CHAT, EMBEDDING, RERANK)
 """The modes of a model: the layer knows no other."""
 
+NAME_MODES = (("rerank", RERANK), ("embed", EMBEDDING))
+"""The words of a name that say what a model does.
+
+The table of the prices knows most of the models of litellm; the models of a
+gateway are not in it. The name of such a model says it: a name of an
+embedding says it embeds, and a name of a reranking says it reranks.
+"""
+
 
 @cache
 def table() -> dict | None:
@@ -86,3 +94,17 @@ def mode_of(model: str, declared: str = "") -> str:
         return CHAT
     mode = entry.get("mode")
     return mode if isinstance(mode, str) and mode else CHAT
+
+
+def mode_of_name(model: str) -> str:
+    """What the name of a model says it does: it embeds, it reranks, or it chats.
+
+    The table of the prices does not know the models of a gateway: the name is
+    what is left. A name that says nothing gives nothing, and the layer asks
+    the table again.
+    """
+    said = str(model or "").lower()
+    for word, mode in NAME_MODES:
+        if word in said:
+            return mode
+    return ""
