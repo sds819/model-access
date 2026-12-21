@@ -161,11 +161,31 @@ DashScope 这一家的网关把自己的重排放在自己的另一张脸上：�
 网关上的重排和其他调用一样走 litellm：同样的密钥，同样的重试，同样的花费。别的
 地方的重排就留在原处：cohere 的重排还是去 cohere，还是去用户写的那个地址。
 
+## 说 Anthropic 协议的那张脸没有嵌入
+
+Anthropic 协议既没有嵌入也没有重排：litellm 还没发出去就回答
+`Unmapped LLM provider for this endpoint`。DashScope 这一家里说这种协议给编程代理
+用的网关，把它的嵌入留在说 OpenAI 协议的那张脸上：网关聊天的脸不是它嵌入的脸。
+
+| 模型的地址 | 嵌入的地址 |
+|---|---|
+| `https://gateway.example.com/apps/anthropic` | `https://gateway.example.com/compatible-mode/v1` |
+
+这样的模型的嵌入是用 OpenAI 协议在那张脸上调的，用的是条目的密钥：变的只有地址和
+协议，密钥和模型的名字都不变。这样的模型的重排去重排的那张脸，和这一家网关的
+重排都一样。
+
+一个没有嵌入的协议上的嵌入，用层的话被拒绝，而不是用 litellm 的话：
+`the Anthropic protocol has no embeddings: the model is called on the face that
+speaks the OpenAI protocol`。重排也是这么说的。
+
 ## 测试
 
 - `embed()` 每段文本返回一个向量，顺序就是文本的顺序，还有这次调用的花费。
 - `rerank()` 返回厂商的文档，最好的在前，每个文档带着它的序号和分数。
 - DashScope 这一家的网关上的重排去有它的那张脸，其他厂商的重排留在原处。
+- 说 Anthropic 协议的网关上的嵌入去说 OpenAI 协议的那张脸，Anthropic 协议上的嵌入
+  和重排用层的话被拒绝。
 - 用的是厂商的密钥，不是另一个厂商的。
 - 调用者的参数被拒绝：`input`、`query`、`documents`。
 - 层的重试就是聊天的重试：重试也修不好的错误一次给出。

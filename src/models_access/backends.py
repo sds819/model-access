@@ -8,7 +8,7 @@ from typing import Any
 from models_access.cache_control import CACHE_BREAKPOINT, MODES, set_cache_control
 from models_access.call import check_reserved
 from models_access.dashscope import VENDOR as DASHSCOPE
-from models_access.dashscope import rerank_face
+from models_access.dashscope import embed_face, rerank_face
 from models_access.embeddings import Embedding, Reranked, Reranking
 from models_access.litellm import cost_per_token, litellm_loaded, litellm_module
 from models_access.litellm_config import resolve as resolve_alias
@@ -178,7 +178,22 @@ class LiteLLMBackend:
         texts are the ones of the caller, and the cost of the call travels
         with the vectors.
         """
-        response = self._call(litellm_module().embedding, input=list(texts), **self.model_kwargs | kwargs)
+        name, base = self._embed_target()
+        call_kwargs = self.model_kwargs | kwargs
+        if base:
+            """The Anthropic protocol has no embeddings: the face that has them is the one of the OpenAI protocol."""
+            call_kwargs["api_base"] = base
+        elif self._protocol() == "anthropic":
+            raise ValueError(
+                "the Anthropic protocol has no embeddings: "
+                "the model is called on the face that speaks the OpenAI protocol"
+            )
+        response = self._call(
+            litellm_module().embedding,
+            model=name or self.model_name,
+            input=list(texts),
+            **call_kwargs,
+        )
         items = sorted(
             getattr(response, "data", None) or [],
             key=lambda item: int(self._field(item, "index") or 0),
@@ -202,6 +217,10 @@ class LiteLLMBackend:
         if base:
             """The gateway has a rerank on a face of its own: the OpenAI protocol has none."""
             call_kwargs["api_base"] = base
+        elif self._protocol() == "anthropic":
+            raise ValueError(
+                "the Anthropic protocol has no rerank: the model is called on the face that has the rerank"
+            )
         response = self._call(
             litellm_module().rerank,
             model=name,
@@ -221,6 +240,25 @@ class LiteLLMBackend:
             )
         tokens = self._rerank_tokens(response)
         return Reranking(results=results, cost=self._cost(tokens), tokens=tokens)
+
+    def _embed_target(self) -> tuple[str, str]:
+        """The name and the address of an embedding: the OpenAI protocol, on the face that has it.
+
+        The Anthropic protocol has no embeddings. A model of the DashScope family
+        that embeds is called over the OpenAI protocol, on the OpenAI face of its
+        gateway: the face of the chat of the gateway is not the face of its
+        embedding. An embedding that is somewhere else is left where it is.
+        """
+        if family_of(self.model_name) != DASHSCOPE:
+            return "", ""
+        base = embed_face(str(self.model_kwargs.get("api_base") or ""))
+        if not base:
+            return "", ""
+        return f"openai/{split(self.model_name)[1]}", base
+
+    def _protocol(self) -> str:
+        """The protocol the model is called with: the name of the model says it, the address does."""
+        return provider_of(self.model_name, str(self.model_kwargs.get("api_base") or ""))
 
     def _rerank_target(self) -> tuple[str, str]:
         """The name and the address of a rerank that is not in the OpenAI protocol.

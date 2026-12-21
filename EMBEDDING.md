@@ -188,6 +188,28 @@ key, the same retry, the same cost. A rerank that is somewhere else is left
 where it is: the rerank of Cohere goes to Cohere, on the address the user
 wrote.
 
+## The face that speaks the Anthropic protocol has no embeddings
+
+The Anthropic protocol has neither an embedding nor a rerank: litellm answers
+`Unmapped LLM provider for this endpoint` before it sends anything. A gateway
+of the DashScope family that speaks that protocol to the coding agent keeps
+its embeddings on the face that speaks the OpenAI protocol: the face of the
+chat of a gateway is not the face of its embedding.
+
+| the address of the model | the address of the embedding |
+|---|---|
+| `https://gateway.example.com/apps/anthropic` | `https://gateway.example.com/compatible-mode/v1` |
+
+The embedding of such a model is called over the OpenAI protocol, on that
+face, with the key of the entry: only the address and the protocol change, the
+key and the name of the model do not. The rerank of such a model goes to the
+face of the rerank, as it goes for every gateway of that family.
+
+An embedding of a protocol that has no embeddings is refused in the words of
+the layer, and not in the words of litellm: `the Anthropic protocol has no
+embeddings: the model is called on the face that speaks the OpenAI protocol`.
+The same is said of a rerank.
+
 ## The tests
 
 - `embed()` returns one vector per text, in the order of the texts, and the
@@ -196,6 +218,9 @@ wrote.
   index and the score of each of them.
 - The rerank of a gateway of the DashScope family goes to the face that has
   it, and the rerank of another vendor stays where it is.
+- The embedding of a gateway that speaks the Anthropic protocol goes to the
+  face that speaks the OpenAI protocol, and an embedding or a rerank over the
+  Anthropic protocol is refused in the words of the layer.
 - The key of the vendor is used, and the key of another vendor is not.
 - The parameters of the caller are refused: `input`, `query`, `documents`.
 - The retry of the layer is the retry of the chat: an error that no retry fixes

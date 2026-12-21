@@ -190,6 +190,97 @@ def test_a_relay_without_the_family_of_the_gateway_stays_where_it_is(monkeypatch
     assert calls[0]["api_base"] == "https://relay.example.com/compatible-mode/v1"
 
 
+def test_the_embedding_of_a_gateway_goes_to_the_face_that_has_it(monkeypatch):
+    """The Anthropic protocol has no embeddings: the gateway has a face of its own."""
+    calls: list[dict] = []
+
+    def embedding(**kwargs):
+        calls.append(kwargs)
+        return _Embedding([_Vector([0.1], 0)], _Usage(10))
+
+    monkeypatch.setattr(litellm, "embedding", embedding)
+    backend = LiteLLMBackend(
+        "anthropic/qwen3.7-text-embedding-flash",
+        model_kwargs={"api_base": "https://gateway.example.com/apps/anthropic", "api_key": "sk-the-key"},
+    )
+
+    backend.embed(["a text"])
+
+    assert calls[0]["model"] == "openai/qwen3.7-text-embedding-flash"
+    assert calls[0]["api_base"] == "https://gateway.example.com/compatible-mode/v1"
+    assert calls[0]["api_key"] == "sk-the-key"
+
+
+def test_an_embedding_that_litellm_knows_stays_where_it_is(monkeypatch):
+    """An embedding that is in a protocol of litellm is not sent to a face of its own."""
+    calls: list[dict] = []
+
+    def embedding(**kwargs):
+        calls.append(kwargs)
+        return _Embedding([_Vector([0.1], 0)], _Usage(10))
+
+    monkeypatch.setattr(litellm, "embedding", embedding)
+    backend = LiteLLMBackend("openai/text-embedding-3-small", model_kwargs={"api_base": "https://api.openai.com/v1"})
+
+    backend.embed(["a text"])
+
+    assert calls[0]["model"] == "openai/text-embedding-3-small"
+    assert calls[0]["api_base"] == "https://api.openai.com/v1"
+
+
+def test_an_embedding_over_the_anthropic_protocol_is_refused_in_the_words_of_the_layer(monkeypatch):
+    """The layer says what is wrong: the Anthropic protocol has no embeddings."""
+
+    def embedding(**kwargs):
+        raise AssertionError("the model must not be called")
+
+    monkeypatch.setattr(litellm, "embedding", embedding)
+    backend = LiteLLMBackend(
+        "anthropic/there-is-no-such-embedding",
+        model_kwargs={"api_base": "https://relay.example.com/apps/anthropic"},
+    )
+
+    with pytest.raises(ValueError, match="the Anthropic protocol has no embeddings"):
+        backend.embed(["a text"])
+
+
+def test_a_rerank_over_the_anthropic_protocol_is_refused_in_the_words_of_the_layer(monkeypatch):
+    """The layer says what is wrong: the Anthropic protocol has no rerank."""
+
+    def rerank(**kwargs):
+        raise AssertionError("the model must not be called")
+
+    monkeypatch.setattr(litellm, "rerank", rerank)
+    backend = LiteLLMBackend(
+        "anthropic/there-is-no-such-rerank",
+        model_kwargs={"api_base": "https://relay.example.com/apps/anthropic"},
+    )
+
+    with pytest.raises(ValueError, match="the Anthropic protocol has no rerank"):
+        backend.rerank("a question", ["a document"])
+
+
+def test_the_rerank_of_the_face_of_the_agent_goes_to_the_face_of_the_rerank(monkeypatch):
+    """The face that speaks the Anthropic protocol has no rerank of its own."""
+    calls: list[dict] = []
+
+    def rerank(**kwargs):
+        calls.append(kwargs)
+        return _Reranking([_Result(0, 0.9, _Document("the best"))])
+
+    monkeypatch.setattr(litellm, "rerank", rerank)
+    backend = LiteLLMBackend(
+        "anthropic/qwen3-rerank",
+        model_kwargs={"api_base": "https://gateway.example.com/apps/anthropic", "api_key": "sk-the-key"},
+    )
+
+    backend.rerank("a question", ["a document"])
+
+    assert calls[0]["model"] == "dashscope/qwen3-rerank"
+    assert calls[0]["api_base"] == "https://gateway.example.com/compatible-api/v1"
+    assert calls[0]["api_key"] == "sk-the-key"
+
+
 @pytest.mark.parametrize("key", ["input", "query", "documents"])
 def test_the_parameters_of_the_call_may_not_be_set_by_the_user(key):
     """The texts of the call are the ones of the caller of the call."""
