@@ -93,6 +93,11 @@ the name it had is taken away, and what the model was stays. A key is never
 shown: the field is a password field and comes up empty, and the page says
 where the key comes from.
 
+When cc-switch is on the machine, what it has selected is in the table too: one
+row for the relay of Claude Code and one for the relay of Codex, each of them
+marked with the client it is of. Those rows are read only, and the try-out of
+one of them goes to the relay that cc-switch has selected.
+
 The whole story of the page, and of every field of it, is in
 `src/models_access/README.md`.
 

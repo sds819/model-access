@@ -1,6 +1,7 @@
 """The page of the layer: the settings of the model, and what they say."""
 
 import http.client
+import json
 import threading
 import urllib.error
 import urllib.request
@@ -497,6 +498,86 @@ def test_the_page_is_wide_enough_for_the_list(page):
     body = _get(page)
 
     assert "width: 80%" in body
+
+
+@pytest.fixture
+def cc_switch(tmp_path, monkeypatch):
+    """A home with cc-switch in it: it has selected a relay for both clients."""
+    home = tmp_path / "switcher"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    (home / ".cc-switch").mkdir()
+    (home / ".claude").mkdir()
+    (home / ".claude" / "settings.json").write_text(
+        json.dumps(
+            {
+                "env": {
+                    "ANTHROPIC_BASE_URL": "https://relay.test/anthropic",
+                    "ANTHROPIC_AUTH_TOKEN": "sk-the-key",
+                    "ANTHROPIC_MODEL": "MiniMax-M2.7",
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    (home / ".codex").mkdir()
+    (home / ".codex" / "config.toml").write_text(
+        'model = "gpt-5"\nmodel_provider = "custom"\n\n[model_providers.custom]\n'
+        'base_url = "https://relay.test/v1"\nexperimental_bearer_token = "sk-the-key"\n',
+        encoding="utf-8",
+    )
+    return home
+
+
+def test_the_page_shows_the_rows_of_cc_switch(page, cc_switch):
+    """The parameters that cc-switch has selected are in the list, and they say which client."""
+    body = _get(page)
+
+    assert 'data-name="cc-switch:anthropic"' in body
+    assert 'data-name="cc-switch:codex"' in body
+    assert '<span class="source">anthropic</span>' in body
+    assert '<span class="source">codex</span>' in body
+
+
+def test_the_rows_of_cc_switch_carry_what_it_has_selected(page, cc_switch):
+    body = _get(page)
+
+    assert "anthropic/MiniMax-M2.7" in body
+    assert "https://relay.test/anthropic" in body
+    assert "openai/gpt-5" in body
+    assert "https://relay.test/v1" in body
+
+
+def test_the_key_of_cc_switch_never_leaves_the_server(page, cc_switch):
+    body = _get(page)
+
+    assert "sk-the-key" not in body
+
+
+def test_the_rows_of_cc_switch_are_read_only(page, cc_switch):
+    """The layer shows what cc-switch has selected: it does not write the files of it."""
+    body = _get(page)
+
+    row = body[body.index('data-name="cc-switch:anthropic"'):]
+    row = row[: row.index("</tr>")]
+    assert "fillForm" not in row
+    assert "removeModel" not in row
+    assert "testRow" in row
+
+
+def test_the_page_has_no_row_of_cc_switch_when_it_is_not_installed(page):
+    body = _get(page)
+
+    assert "cc-switch:" not in body
+
+
+def test_the_try_out_of_a_row_of_cc_switch_goes_to_the_relay_it_has_selected(page, cc_switch):
+    status, body = _post(f"{page}/test-row", {"name": "cc-switch:anthropic"})
+
+    assert status == 200
+    assert "model: anthropic/MiniMax-M2.7" in body
+
 
 
 def test_the_answer_of_the_test_has_a_window_of_its_own(page):

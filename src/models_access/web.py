@@ -32,8 +32,9 @@ from models_access.env import load_env
 from models_access.i18n import TEXT, language_of, text
 from models_access.prices import MODES
 from models_access.provider import PROVIDERS, provider_of
-from models_access.settings import effective_for, join_name, key_hint_text, key_text, safe_error, secret_of, split
+from models_access.settings import effective_for, hint, join_name, key_hint_text, key_text, safe_error, secret_of, split
 from models_access.state import set_state, states
+from models_access.switcher import selected as switched_entries
 
 MODE_CHOICES = {
     "chat": "mode_chat",
@@ -592,10 +593,23 @@ def _state(value: bool | None) -> str:
 
 
 def _row(fields: dict, language: str) -> str:
-    """One row of the table: a model, its address, its key, and what one can do with it."""
+    """One row of the table: a model, its address, its key, and what one can do with it.
+
+    A row that is not editable is the row of another program: the layer shows
+    what it has selected, and it does not write the files of it.
+    """
+    editable = fields.get("editable", True)
+    label = f"<code>{html.escape(fields['label'])}</code>"
+    if fields.get("marker"):
+        label += f' <span class="source">{html.escape(fields["marker"])}</span>'
+    edit = (
+        f'<button type="button" onclick="fillForm(this.closest(\'tr\'))">{text("edit", language)}</button>'
+        if editable
+        else ""
+    )
     delete = (
         f'<button type="button" onclick="removeModel(this.closest(\'tr\'))">{text("delete", language)}</button>'
-        if fields["name"]
+        if editable and fields["name"]
         else ""
     )
     return (
@@ -604,17 +618,70 @@ def _row(fields: dict, language: str) -> str:
         f' data-aliases="{html.escape(fields["aliases"])}" data-retries="{html.escape(fields["retries"])}"'
         f' data-mode="{html.escape(fields["mode"])}"'
         f' data-state="{html.escape(fields["state_key"])}">'
-        f"<td><code>{html.escape(fields['label'])}</code></td>"
+        f"<td>{label}</td>"
         f"<td>{html.escape(fields['shown'])}</td>"
         f'<td class="address">{html.escape(fields["address"]) or text("none", language)}</td>'
         f'<td title="{html.escape(fields["key"])}">{html.escape(fields["key_short"])}</td>'
         f"{_state(fields['state'])}"
         '<td class="actions">'
-        f'<button type="button" onclick="fillForm(this.closest(\'tr\'))">{text("edit", language)}</button>'
+        f"{edit}"
         f'<button type="button" onclick="testRow(this.closest(\'tr\'))">{text("test", language)}</button>'
         f"{delete}"
         "</td></tr>"
     )
+
+
+def _switcher_key(key: str, language: str) -> tuple[str, str]:
+    """The key of an entry of cc-switch: whether it is set, and where it comes from."""
+    if not key:
+        return text("not_set", language), text("not_set", language)
+    shown = f"{text('is_set', language)} ({hint(key)})"
+    return f"{shown} {text('from', language)} {text('cc_switch', language)}", shown
+
+
+def _switcher_row(entry: dict[str, str], language: str) -> str:
+    """One row of cc-switch: the relay it has selected, and the client it is of.
+
+    The row says where the parameters come from: the layer shows what
+    cc-switch has selected, and it does not write the files of it.
+    """
+    client = str(entry.get("client") or "")
+    model = str(entry.get("model_name") or "")
+    provider, name = split(model)
+    key = str(entry.get("api_key") or "")
+    full, short = _switcher_key(key, language)
+    return _row(
+        {
+            "name": f"cc-switch:{client}",
+            "label": text("cc_switch", language),
+            "marker": client,
+            "shown": model,
+            "model": name,
+            "provider": provider,
+            "base": str(entry.get("api_base") or ""),
+            "address": str(entry.get("api_base") or ""),
+            "aliases": "",
+            "retries": "",
+            "mode": "",
+            "key": full,
+            "key_short": short,
+            "state": states().get(f"cc-switch:{client}"),
+            "state_key": f"cc-switch:{client}",
+            "editable": False,
+        },
+        language,
+    )
+
+
+def _switched_entry(name: str) -> dict[str, str]:
+    """The entry of cc-switch that a row of the table is about."""
+    if not name.startswith("cc-switch:"):
+        return {}
+    client = name.split(":", 1)[1]
+    for entry in switched_entries():
+        if str(entry.get("client") or "") == client:
+            return entry
+    return {}
 
 
 def _rows(current: Settings, language: str) -> str:
@@ -622,7 +689,8 @@ def _rows(current: Settings, language: str) -> str:
 
     The row of the session carries the settings of the session. A row of the
     registry carries the fields of its entry: what is written down, not what it
-    inherits, so that saving it does not write more than the user wrote.
+    inherits, so that saving it does not write more than the user wrote. The
+    rows of cc-switch carry what it has selected: they are read only.
     """
     provider, name = split(current.model_name)
     session = view(current.model_name, effective(current), "session")
@@ -648,6 +716,7 @@ def _rows(current: Settings, language: str) -> str:
             language,
         )
     ]
+    rows += [_switcher_row(entry, language) for entry in switched_entries()]
     for entry_name in sorted(current.models or {}):
         entry = current.models[entry_name] or {}
         entry_provider, entry_model = split(str(entry.get("model_name") or entry_name))
@@ -951,7 +1020,20 @@ class Handler(BaseHTTPRequestHandler):
         entry = (saved.models or {}).get(name) or {}
         key = name or saved.model_name
         try:
-            resolved = effective_for(name, saved, entry) if name else effective(saved)
+            switched = _switched_entry(name)
+            if switched:
+                """A row of cc-switch: the call goes to the relay it has selected."""
+                resolved = effective_for(
+                    name,
+                    saved,
+                    {
+                        "model_name": switched.get("model_name") or "",
+                        "api_base": switched.get("api_base") or "",
+                        "api_key": switched.get("api_key") or "",
+                    },
+                )
+            else:
+                resolved = effective_for(name, saved, entry) if name else effective(saved)
             report = test_connection(resolved)
             set_state(key, bool(report.get("ok")))
             answer = report_text(report, self._language())

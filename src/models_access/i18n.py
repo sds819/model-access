@@ -133,6 +133,8 @@ TEXT = {
     "not_set": {"en": "not set", "zh": "未设置"},
     "the_settings": {"en": "the settings", "zh": "设置"},
     "the_environment": {"en": "the environment", "zh": "环境"},
+    "cc_switch": {"en": "cc-switch", "zh": "cc-switch"},
+    # The program that switches the relay of a client: its rows are read only.
     "is_set": {"en": "set", "zh": "已设置"},
     "from": {"en": "from", "zh": "来自"},
     "model": {"en": "model", "zh": "模型"},

@@ -129,6 +129,63 @@ def test_a_home_without_the_files_has_no_entry(home):
     assert switcher.entries() == {}
 
 
+def _installed(home) -> None:
+    """The home of cc-switch: the place where it keeps what it has selected."""
+    (home / ".cc-switch").mkdir(parents=True, exist_ok=True)
+
+
+def test_cc_switch_is_not_on_a_machine_that_does_not_have_it(home):
+    assert switcher.installed() is False
+
+
+def test_cc_switch_is_on_a_machine_that_has_it(home):
+    _installed(home)
+
+    assert switcher.installed() is True
+
+
+def test_a_machine_without_cc_switch_has_selected_nothing(home):
+    _claude(home, {"ANTHROPIC_BASE_URL": "https://relay.test/anthropic", "ANTHROPIC_MODEL": "MiniMax-M2.7"})
+
+    assert switcher.selected() == []
+
+
+def test_the_entries_that_cc_switch_has_selected_are_the_ones_of_the_clients(home):
+    _installed(home)
+    _claude(
+        home,
+        {"ANTHROPIC_BASE_URL": "https://relay.test/anthropic", "ANTHROPIC_AUTH_TOKEN": "sk-the-key",
+         "ANTHROPIC_MODEL": "MiniMax-M2.7"},
+    )
+    _codex(
+        home,
+        'model = "gpt-5"\nmodel_provider = "custom"\n\n[model_providers.custom]\n'
+        'base_url = "https://relay.test/v1"\nexperimental_bearer_token = "sk-the-key"\n',
+    )
+
+    assert switcher.selected() == [
+        {
+            "client": "anthropic",
+            "model_name": "anthropic/MiniMax-M2.7",
+            "api_base": "https://relay.test/anthropic",
+            "api_key": "sk-the-key",
+        },
+        {
+            "client": "codex",
+            "model_name": "openai/gpt-5",
+            "api_base": "https://relay.test/v1",
+            "api_key": "sk-the-key",
+        },
+    ]
+
+
+def test_a_client_that_cc_switch_has_selected_nothing_for_is_not_an_entry(home):
+    _installed(home)
+    _claude(home, {"ANTHROPIC_BASE_URL": "https://relay.test/anthropic", "ANTHROPIC_MODEL": "MiniMax-M2.7"})
+
+    assert [entry["client"] for entry in switcher.selected()] == ["anthropic"]
+
+
 def test_a_broken_file_is_not_an_error(home):
     _claude(home, {})
     (home / ".claude" / "settings.json").write_text("{not json", encoding="utf-8")

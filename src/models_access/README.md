@@ -154,6 +154,14 @@ the model answered today.
 The key is never shown: the column says whether there is one and where it
 comes from (`settings` or the environment of the vendor).
 
+**cc-switch** is a program of the user that switches the relay of a client: it
+writes what it has selected into the files of Claude Code and of Codex. When
+cc-switch is on the machine, its selection is in the table too: one row for the
+relay of Claude Code and one for the relay of Codex, each of them marked with
+the client it is of. Those rows are read only — the layer shows what cc-switch
+has selected and does not write the files of it. The try-out of such a row
+goes to the relay that cc-switch has selected.
+
 ### How the page is configured
 
 Every model is configured by the form below the table. The fields:
@@ -508,10 +516,14 @@ from models_access import switcher
 
 switcher.model_name()  # the model of the entry that is selected
 switcher.entries()  # the endpoint and the key, in the names of the agent
+switcher.selected()  # what it has selected, for each client
+switcher.installed()  # whether cc-switch is on this machine
 switcher.apply()  # put them in the environment of this process
 ```
 
-`apply()` does not overwrite what the shell of the user already has.
+`apply()` does not overwrite what the shell of the user already has. The page
+shows `selected()` in its table: one row for the client of Claude Code and one
+for the client of Codex.
 
 ## The state of the layer
 

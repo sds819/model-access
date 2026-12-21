@@ -23,6 +23,9 @@ CODEX_AUTH = Path("~/.codex/auth.json")
 MODEL_VAR = "MSWEA_MODEL_NAME"
 """The environment variable that holds the name of the model."""
 
+CC_SWITCH_HOME = Path("~/.cc-switch")
+"""The home of cc-switch: the place where it keeps what it has selected."""
+
 
 def _json(path: Path) -> dict:
     """A JSON file of another program: a file that is not there is no entry."""
@@ -108,6 +111,50 @@ def model_name() -> str:
 def entries() -> dict[str, str]:
     """The values of cc-switch, in the names the coding agent knows."""
     return {name: value for name, value in {**claude(), **codex()}.items() if value}
+
+
+def installed() -> bool:
+    """Whether cc-switch is on this machine."""
+    return CC_SWITCH_HOME.expanduser().is_dir()
+
+
+def claude_model() -> str:
+    """The model that cc-switch has selected for Claude Code."""
+    model = str(_claude_env().get("ANTHROPIC_MODEL") or "")
+    return join("anthropic", model) if model else ""
+
+
+def codex_model() -> str:
+    """The model that cc-switch has selected for Codex.
+
+    Codex speaks the OpenAI protocol: the relay of it is an OpenAI one.
+    """
+    model = str(_toml(CODEX_CONFIG).get("model") or "")
+    return join("openai", model) if model else ""
+
+
+def selected() -> list[dict[str, str]]:
+    """The entries that cc-switch has selected: the one of Claude Code, and the one of Codex.
+
+    An entry says the client it comes from, the model, the address and the key.
+    The key is a secret: it is never shown, only where it comes from.
+
+    cc-switch is not on this machine: it has selected nothing.
+    """
+    if not installed():
+        return []
+    entries = []
+    for client, model, values in (
+        ("anthropic", claude_model(), claude()),
+        ("codex", codex_model(), codex()),
+    ):
+        base = values.get("ANTHROPIC_BASE_URL" if client == "anthropic" else "OPENAI_API_BASE") or ""
+        key = values.get("ANTHROPIC_API_KEY" if client == "anthropic" else "OPENAI_API_KEY") or ""
+        if not base and not model:
+            """This client has no relay: cc-switch has selected nothing for it."""
+            continue
+        entries.append({"client": client, "model_name": model, "api_base": base, "api_key": key})
+    return entries
 
 
 def apply() -> None:
