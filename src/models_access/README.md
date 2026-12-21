@@ -300,6 +300,12 @@ The `mode` of an entry says what the model does: it chats, it embeds, it
 reranks. The layer reads it from the table of the prices of litellm; a model
 that is not in that table is said by the user.
 
+**A gateway has one key for every model it serves.** An entry of the registry
+that has no key of its own takes the key of the gateway that serves it, when
+another entry of the same gateway has one. The face of a gateway is not the
+gateway: the chat of a gateway and its embeddings are the same gateway, and
+they have the same key.
+
 **An entry wins over the model of the session, the session wins over the file
 of the aliases, and the environment fills the last gap.** A model that is not
 in the registry is not touched at all: it keeps the address and the key of the

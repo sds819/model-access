@@ -8,6 +8,7 @@ effort. The reading of the file stays in the agent.
 
 import os
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
 from models_access.i18n import text
 from models_access.litellm_config import deployments
@@ -96,6 +97,39 @@ def key_source(own_key: str, provider: str) -> str:
     if own_key:
         return "settings"
     return "env" if os.getenv(env_var(provider), "") else ""
+
+
+def gateway_of(api_base: str) -> str:
+    """The gateway of an address: the host of it. The face is not the gateway.
+
+    A gateway has several faces: the one that talks, the one that embeds, the
+    one that reranks. They are the same gateway: the same host.
+    """
+    text = api_base.strip()
+    if "://" not in text:
+        text = f"https://{text}"
+    return urlsplit(text).netloc.lower()
+
+
+def key_of_gateway(api_base: str, models: dict) -> str:
+    """The key of the gateway of an address: one key for every model it serves.
+
+    A model of the registry that has no key of its own is served by the same
+    gateway as the other models of the registry: the key of that gateway is
+    its key. A model of another gateway has no key of its own, and the layer
+    does not guess one.
+    """
+    host = gateway_of(api_base)
+    if not host:
+        return ""
+    for entry in (models or {}).values():
+        other = entry if isinstance(entry, dict) else {}
+        if gateway_of(str(other.get("api_base") or "")) != host:
+            continue
+        key = str(other.get("api_key") or "")
+        if key:
+            return key
+    return ""
 
 
 def key_of(effective: dict) -> str:
@@ -198,6 +232,11 @@ def effective_for(name: str, model: ModelSettings, entry: dict | None = None) ->
     given = dict(entry or {})
     given["mode"] = str(given.get("mode") or "")
     """The mode of another model is not the mode of the session: it is its own."""
+    if not str(given.get("api_key") or "").strip():
+        """The model has no key of its own: a gateway has one key for every model it serves."""
+        key = key_of_gateway(str(given.get("api_base") or ""), getattr(model, "models", {}) or {})
+        if key:
+            given["api_key"] = key
     return effective_of(model, {"model_name": name, **given})
 
 

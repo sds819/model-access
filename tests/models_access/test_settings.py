@@ -301,6 +301,46 @@ def test_a_model_of_an_unknown_vendor_does_not_inherit_the_key_of_the_session():
     assert "api_key" not in effective["model_kwargs"]
 
 
+def test_a_model_of_a_gateway_takes_the_key_of_that_gateway():
+    """A gateway has one key for every model it serves, whatever the face of it."""
+    model = Model(
+        model_name="openai/MiniMax-M2.7",
+        api_base="https://relay.test/v1",
+        api_key="sk-session",
+        models={
+            "embedder": {
+                "model_name": "openai/qwen3.7-text-embedding-flash",
+                "api_base": "https://gateway.test/compatible-mode/v1",
+                "api_key": "sk-gateway",
+            }
+        },
+    )
+
+    effective = effective_for("embedder-anthropic", model, {"api_base": "https://gateway.test/apps/anthropic"})
+
+    assert effective["model_kwargs"]["api_key"] == "sk-gateway"
+
+
+def test_a_model_of_another_gateway_does_not_take_the_key_of_a_gateway():
+    """The key of a gateway is the key of that gateway and of no other one."""
+    model = Model(
+        model_name="openai/MiniMax-M2.7",
+        api_base="https://relay.test/v1",
+        api_key="sk-session",
+        models={
+            "embedder": {
+                "model_name": "openai/qwen3.7-text-embedding-flash",
+                "api_base": "https://gateway.test/compatible-mode/v1",
+                "api_key": "sk-gateway",
+            }
+        },
+    )
+
+    effective = effective_for("cheap", model, {"api_base": "https://api.deepseek.com"})
+
+    assert "api_key" not in effective["model_kwargs"]
+
+
 def test_the_mode_of_the_model_is_carried():
     effective = effective_of(Model(model_name="openai/qwen3.7-text-embedding-flash", mode="embedding"), {})
 

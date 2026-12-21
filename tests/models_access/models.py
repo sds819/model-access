@@ -16,3 +16,5 @@ class Model:
     max_retries: int = 3
     mode: str = ""
     """What the model does: it chats, it embeds, it reranks."""
+    models: dict = field(default_factory=dict)
+    """The registry of the layer: the models that are written down, and their keys."""
